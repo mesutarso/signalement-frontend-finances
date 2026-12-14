@@ -48,9 +48,7 @@
     ".next-qa-fiche-5476e19d-7a9e-4d82-9b21-21b174b93c54/types/**/*.ts",
     ".next-qa-fiche-5476e19d-7a9e-4d82-9b21-21b174b93c54/dev/types/**/*.ts",
     ".next-qa-fiche-20f04ff3-30fb-4b95-a1f8-cbe4436605fc/types/**/*.ts",
-    ".next-qa-fiche-20f04ff3-30fb-4b95-a1f8-cbe4436605fc/dev/types/**/*.ts",
-    ".next-guide-QChZWy/types/**/*.ts",
-    ".next-guide-QChZWy/dev/types/**/*.ts"
+    ".next-qa-fiche-20f04ff3-30fb-4b95-a1f8-cbe4436605fc/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules"
