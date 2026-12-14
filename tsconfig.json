@@ -1,7 +1,11 @@
 {
   "compilerOptions": {
     "target": "ES2017",
-    "lib": ["dom", "dom.iterable", "esnext"],
+    "lib": [
+      "dom",
+      "dom.iterable",
+      "esnext"
+    ],
     "allowJs": true,
     "skipLibCheck": true,
     "strict": true,
@@ -19,7 +23,9 @@
       }
     ],
     "paths": {
-      "@/*": ["./src/*"]
+      "@/*": [
+        "./src/*"
+      ]
     }
   },
   "include": [
@@ -28,7 +34,23 @@
     "**/*.tsx",
     ".next/types/**/*.ts",
     ".next/dev/types/**/*.ts",
-    "**/*.mts"
+    "**/*.mts",
+    ".next-qa-fiche-8c4ab24e-fc8c-40e5-ae34-c4dd9a95ed04/types/**/*.ts",
+    ".next-qa-fiche-8c4ab24e-fc8c-40e5-ae34-c4dd9a95ed04/dev/types/**/*.ts",
+    ".next-qa-fiche-9660ddc0-f87c-4555-bcc3-8c1310cefb94/types/**/*.ts",
+    ".next-qa-fiche-9660ddc0-f87c-4555-bcc3-8c1310cefb94/dev/types/**/*.ts",
+    ".next-qa-fiche-6b891257-4dd5-4741-a73c-53c6f7321910/types/**/*.ts",
+    ".next-qa-fiche-6b891257-4dd5-4741-a73c-53c6f7321910/dev/types/**/*.ts",
+    ".next-qa-fiche-b0c5ded1-d630-466b-9117-7ddab454a414/types/**/*.ts",
+    ".next-qa-fiche-b0c5ded1-d630-466b-9117-7ddab454a414/dev/types/**/*.ts",
+    ".next-qa-fiche-162e935c-57dd-49ac-a0b4-786fc693fccb/types/**/*.ts",
+    ".next-qa-fiche-162e935c-57dd-49ac-a0b4-786fc693fccb/dev/types/**/*.ts",
+    ".next-qa-fiche-5476e19d-7a9e-4d82-9b21-21b174b93c54/types/**/*.ts",
+    ".next-qa-fiche-5476e19d-7a9e-4d82-9b21-21b174b93c54/dev/types/**/*.ts",
+    ".next-qa-fiche-20f04ff3-30fb-4b95-a1f8-cbe4436605fc/types/**/*.ts",
+    ".next-qa-fiche-20f04ff3-30fb-4b95-a1f8-cbe4436605fc/dev/types/**/*.ts"
   ],
-  "exclude": ["node_modules"]
+  "exclude": [
+    "node_modules"
+  ]
 }
