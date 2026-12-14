@@ -23,6 +23,7 @@ type Entry = {
   objectId: string | null;
   result: string;
   recordedAt: string;
+  details: string | null;
 };
 type Page = { entries: Entry[]; page: number; size: number; total: number };
 
@@ -58,6 +59,7 @@ const ACTIONS: Record<string, string> = {
   "payment-unknown": "Résultat à confirmer",
   "taxpayer-keep": "Contribuables retenus",
   "taxpayer-verification": "Vérification du numéro",
+  "taxpayer-report-pdf": "Rapport PDF du contribuable",
   "payment-sample": "Échantillon",
   "payment-sample-review": "Contrôle de l'échantillon",
   "draw-tickets": "Tickets de tirage",
@@ -193,13 +195,24 @@ async function Journal({ searchParams }: Pick<PageProps<"/journal">, "searchPara
             <TableHeader><TableRow><TableHead>Date</TableHead><TableHead>Action</TableHead><TableHead>Objet</TableHead><TableHead>Résultat</TableHead><TableHead>Auteur</TableHead></TableRow></TableHeader>
             <TableBody>
               {journal.entries.map((entry) => {
-                const href = journalHref(entry.objectType, entry.objectId);
+                const pdfId = entry.action === "taxpayer-report-pdf" ? entry.objectId : null;
+                const separator = pdfId?.lastIndexOf(" / ") ?? -1;
+                const nif = pdfId && separator > 0 ? pdfId.slice(0, separator) : null;
+                const href = nif
+                  ? `/dossiers/entreprise?${new URLSearchParams({ nif, origine: "contribuables" })}`
+                  : journalHref(entry.objectType, entry.objectId);
                 const object = OBJECTS[entry.objectType] ?? entry.objectType;
                 return <TableRow key={entry.id}>
                   <TableCell className="text-muted-foreground tabular-nums">{reportedAtLabel(entry.recordedAt)}</TableCell>
-                  <TableCell className="font-medium">{ACTIONS[entry.action] ?? entry.action}</TableCell>
+                  <TableCell className="font-medium">
+                    {ACTIONS[entry.action] ?? entry.action}
+                    {entry.details ? <p className="text-xs font-normal text-muted-foreground">{entry.details}</p> : null}
+                  </TableCell>
                   <TableCell><div className="flex items-center justify-between gap-3">
-                    <span>{object}</span>
+                    <div>
+                      <span>{object}</span>
+                      {pdfId ? <p className="text-xs break-all whitespace-normal text-muted-foreground">{pdfId}</p> : null}
+                    </div>
                     {href ? <Button variant="outline" size="sm" nativeButton={false} render={<Link href={href} />}>Ouvrir<span className="sr-only"> · {object}</span></Button> : null}
                   </div></TableCell>
                   <TableCell><Badge variant={entry.result === "allowed" ? "success" : "destructive"}>{entry.result === "allowed" ? "Aboutie" : "Refusée"}</Badge></TableCell>

@@ -6,6 +6,7 @@ import { LedgerEmpty } from "@/components/ledger";
 import { Page, PageHeader, PageSection, PageSkeleton } from "@/components/page";
 import { TablePagination } from "@/components/table-pagination";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { readMissingJson } from "@/lib/api";
 import { can } from "@/modules/access/model/account";
@@ -45,13 +46,25 @@ async function CompanyDetails({ searchParams }: Pick<PageProps<"/dossiers/entrep
   const back = new URLSearchParams();
   const previousPage = pageIndex(params.retourPage);
   if (previousPage > 0) back.set("page", String(previousPage));
+  if (fromTaxpayers && params.retourVue === "registre") back.set("vue", "registre");
   if (!fromTaxpayers && typeof params.retourRecherche === "string" && params.retourRecherche) back.set("q", params.retourRecherche);
   const backHref = `${fromTaxpayers ? "/contribuables" : "/dossiers"}${back.size ? `?${back}` : ""}`;
   const { company, reports } = detail;
+  const canExport = can(account, "taxpayer.read") && can(account, "report.export");
+  const reportHref = canExport && company.validated > 0 && company.taxId
+    ? `/contribuables/rapport?${new URLSearchParams({ nif: company.taxId })}`
+    : null;
   return (
     <Page className="max-w-6xl">
       <PageHeader title={company.name ?? "Entreprise"} description={company.taxId ? `NIF ${company.taxId}` : "NIF non renseigné"}
-        back={{ href: backHref, label: fromTaxpayers ? "Contribuables" : "Établissements" }} />
+        back={{ href: backHref, label: fromTaxpayers ? "Contribuables" : "Établissements" }}
+        actions={reportHref ? (
+          <Button nativeButton={false} render={<a href={reportHref} />}>Générer le rapport PDF</Button>
+        ) : undefined}
+      />
+      {canExport && company.validated > 0 && !company.taxId ? (
+        <p className="text-sm text-muted-foreground">Le NIF est nécessaire pour générer le rapport PDF.</p>
+      ) : null}
       <Figures>
         <Figure compact label="Signalements validés" value={company.validated.toLocaleString("fr-FR")} />
         <Figure compact label="Signalements rejetés" value={company.rejected.toLocaleString("fr-FR")} />

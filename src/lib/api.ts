@@ -107,11 +107,15 @@ export async function readMissingJson<T>(path: string): Promise<T | null> {
   return (await response.json()) as T;
 }
 
-export async function readBytes(path: string): Promise<{ body: ArrayBuffer; contentType: string } | null> {
-  const response = await fetch(new URL(path, backendUrl()), {
+export async function readFile(path: string): Promise<Response> {
+  return fetch(new URL(path, backendUrl()), {
     cache: "no-store",
     headers: { cookie: await cookieHeader() },
   });
+}
+
+export async function readBytes(path: string): Promise<{ body: ArrayBuffer; contentType: string } | null> {
+  const response = await readFile(path);
   if (!response.ok) {
     return null;
   }

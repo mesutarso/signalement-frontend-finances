@@ -17,7 +17,7 @@ import { TablePagination } from "@/components/table-pagination";
 import { pageIndex, type CompanyOverview, type ListPage } from "@/modules/report/model/administration";
 import { CompanyOverviewTable } from "@/modules/report/ui/company-overview-table";
 import { Badge } from "@/components/ui/badge";
-import { Ledger, LedgerEmpty, LedgerItem } from "@/components/ledger";
+import { Ledger, LedgerEmpty, LedgerItem, LedgerLink } from "@/components/ledger";
 
 type Item = { id: string; taxId: string; name: string | null; verified: boolean; recordedAt: string };
 type Page = { items: Item[]; page: number; size: number; total: number };
@@ -44,6 +44,7 @@ async function Taxpayers({ searchParams }: Pick<PageProps<"/contribuables">, "se
     companies ? null : readJson<Page>(`/api/taxpayers?page=${page}`).catch(() => null),
   ]);
   const canKeep = can(account, "taxpayer.verify");
+  const canReadDossiers = can(account, "dossier.read");
   return (
     <Page className="max-w-6xl">
       <PageHeader
@@ -65,14 +66,23 @@ async function Taxpayers({ searchParams }: Pick<PageProps<"/contribuables">, "se
           </FilterBar>
         </div>
       ) : null}
-      {companies ? <CompanyOverviewTable overview={overview} source={can(account, "dossier.read") ? "contribuables" : undefined} /> : !taxpayers ? <Alert variant="destructive"><AlertTitle>Les contribuables sont indisponibles. Actualisez la page.</AlertTitle></Alert> : taxpayers.items.length === 0 ? <LedgerEmpty>Aucun contribuable.</LedgerEmpty> : (
+      {companies ? <CompanyOverviewTable overview={overview} source={canReadDossiers ? "contribuables" : undefined} /> : !taxpayers ? <Alert variant="destructive"><AlertTitle>Les contribuables sont indisponibles. Actualisez la page.</AlertTitle></Alert> : taxpayers.items.length === 0 ? <LedgerEmpty>Aucun contribuable.</LedgerEmpty> : (
         <Ledger>
           {taxpayers.items.map((taxpayer) => (
             <LedgerItem
               key={taxpayer.id}
               title={<span className="ref text-sm font-medium">{taxpayer.taxId}</span>}
               status={<Badge variant={taxpayer.verified ? "success" : "warning"}>{taxpayer.verified ? "Vérifié" : "Non vérifié"}</Badge>}
-              action={canKeep && !taxpayer.verified ? <VerifyTaxpayerForm id={taxpayer.id} /> : undefined}
+              action={canReadDossiers || (canKeep && !taxpayer.verified) ? (
+                <div className="flex flex-wrap gap-2">
+                  {canReadDossiers ? (
+                    <LedgerLink href={`/dossiers/entreprise?${new URLSearchParams({
+                      nif: taxpayer.taxId, origine: "contribuables", retourVue: "registre", retourPage: String(taxpayers.page),
+                    })}`}>Voir le dossier</LedgerLink>
+                  ) : null}
+                  {canKeep && !taxpayer.verified ? <VerifyTaxpayerForm id={taxpayer.id} /> : null}
+                </div>
+              ) : undefined}
             >
               {taxpayer.name ? <p className="font-medium">{taxpayer.name}</p> : null}
               <p className="text-muted-foreground">Retenu le {reportedAtLabel(taxpayer.recordedAt)}.</p>
