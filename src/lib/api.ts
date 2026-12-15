@@ -57,10 +57,7 @@ async function protectionToken(): Promise<string> {
 }
 
 export async function readJson<T>(path: string): Promise<T> {
-  const response = await fetch(new URL(path, backendUrl()), {
-    cache: "no-store",
-    headers: { cookie: await cookieHeader() },
-  });
+  const response = await readResponse(path);
   if (!response.ok) {
     throw new Error("unexpected-response");
   }
@@ -68,10 +65,7 @@ export async function readJson<T>(path: string): Promise<T> {
 }
 
 export async function readOutcome<T>(path: string): Promise<{ ok: true; body: T } | { ok: false; message: string }> {
-  const response = await fetch(new URL(path, backendUrl()), {
-    cache: "no-store",
-    headers: { cookie: await cookieHeader() },
-  });
+  const response = await readResponse(path);
   if (response.ok) {
     return { ok: true, body: (await response.json()) as T };
   }
@@ -80,10 +74,7 @@ export async function readOutcome<T>(path: string): Promise<{ ok: true; body: T 
 }
 
 export async function readOptionalJson<T>(path: string): Promise<T | null> {
-  const response = await fetch(new URL(path, backendUrl()), {
-    cache: "no-store",
-    headers: { cookie: await cookieHeader() },
-  });
+  const response = await readResponse(path);
   if (response.status === 401 || response.status === 403) {
     return null;
   }
@@ -94,10 +85,7 @@ export async function readOptionalJson<T>(path: string): Promise<T | null> {
 }
 
 export async function readMissingJson<T>(path: string): Promise<T | null> {
-  const response = await fetch(new URL(path, backendUrl()), {
-    cache: "no-store",
-    headers: { cookie: await cookieHeader() },
-  });
+  const response = await readResponse(path);
   if (response.status === 404 || response.status === 401 || response.status === 403) {
     return null;
   }
@@ -107,7 +95,7 @@ export async function readMissingJson<T>(path: string): Promise<T | null> {
   return (await response.json()) as T;
 }
 
-export async function readFile(path: string): Promise<Response> {
+export async function readResponse(path: string): Promise<Response> {
   return fetch(new URL(path, backendUrl()), {
     cache: "no-store",
     headers: { cookie: await cookieHeader() },
@@ -115,7 +103,7 @@ export async function readFile(path: string): Promise<Response> {
 }
 
 export async function readBytes(path: string): Promise<{ body: ArrayBuffer; contentType: string } | null> {
-  const response = await readFile(path);
+  const response = await readResponse(path);
   if (!response.ok) {
     return null;
   }

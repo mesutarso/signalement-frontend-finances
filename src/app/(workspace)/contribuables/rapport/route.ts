@@ -1,4 +1,4 @@
-import { readFile } from "@/lib/api";
+import { readResponse } from "@/lib/api";
 
 const headers = { "cache-control": "private, no-store, no-transform" };
 
@@ -8,7 +8,7 @@ export async function GET(request: Request) {
     return new Response("Un NIF valide est nécessaire pour générer le rapport PDF.", { status: 400, headers });
   }
   try {
-    const file = await readFile(`/api/taxpayers/report.pdf?${new URLSearchParams({ nif })}`);
+    const file = await readResponse(`/api/taxpayers/report.pdf?${new URLSearchParams({ nif })}`);
     if (!file.ok) await file.text();
     if (file.status === 401 || file.status === 403) {
       return new Response("Votre compte ne permet pas de télécharger ce rapport.", { status: file.status, headers });

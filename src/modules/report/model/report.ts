@@ -190,45 +190,8 @@ export function stateLabel(state: string): string {
   return STATES[state] ?? state;
 }
 
-const QUALITIES: Record<string, string> = {
-  READABLE: "Lisible",
-  PARTIAL: "Partielle",
-  UNREADABLE: "Illisible",
-};
-
-export function qualityLabel(quality: string | null): string {
-  if (!quality) {
-    return "Non définie";
-  }
-  return QUALITIES[quality] ?? quality;
-}
-
-export function confidenceLabel(confidence: number | null): string {
-  if (confidence == null) {
-    return "Non indiquée";
-  }
-  return `${Math.round(confidence * 100)} %`;
-}
-
 export function readValue(value: string | null): string {
   return value && value.trim() ? value : "Non lu";
-}
-
-export function photoRequestStatusLabel(status: string): string {
-  if (status === "linked") {
-    return "Nouvelle photo rattachée";
-  }
-  if (status === "open") {
-    return "En attente d'une nouvelle photo";
-  }
-  return status;
-}
-
-export function photoRequestBasisLabel(basis: string): string {
-  if (basis === "reading") {
-    return "La lecture indique que la pièce est illisible.";
-  }
-  return "Constaté à l'examen de la pièce.";
 }
 
 const FINDINGS: Record<string, string> = {

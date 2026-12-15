@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
+import { backendUrl } from "@/config/env";
 
 const PROTECTED = ["/compte", "/comptes", "/securite", "/parametres", "/paiements", "/signalements", "/imports", "/indices", "/journal", "/supervision", "/dossiers", "/dossiers-valides", "/rapports", "/courriers", "/recompenses", "/regime-exception", "/etats", "/contribuables", "/echantillons", "/tirages", "/declarants", "/indicateurs", "/corrections", "/reexamens", "/messages", "/regles"];
 
@@ -13,7 +14,7 @@ async function accountRole(request: NextRequest): Promise<string | null> {
     return null;
   }
   try {
-    const response = await fetch(new URL("/api/auth", process.env.BACKEND_URL ?? "http://localhost:8080"), {
+    const response = await fetch(new URL("/api/auth", backendUrl()), {
       headers: { cookie },
       cache: "no-store",
     });
