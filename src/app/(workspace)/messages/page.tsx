@@ -16,7 +16,11 @@ import { SendMessageForm, TestSmsForm } from "@/modules/report/ui/send-message-f
 type Item = { id: string; kind: string; body: string; preparedAt: string; status: string; sentAt: string | null; deliveryCode: string | null };
 type Page = { items: Item[]; page: number; size: number; total: number };
 type Model = { kind: string; body: string; recordedAt: string };
-type Models = { models: Model[]; smsLimit: number };
+type Models = {
+  models: Model[];
+  smsLimit: number;
+  sms?: { production: boolean; configured: boolean; apiVersion: string | null };
+};
 
 const STATUS: Record<string, string> = { prepared: "À envoyer", sending: "En cours", accepted: "Transmis", failed: "Échec", unknown: "À confirmer" };
 const KINDS: Record<string, string> = {
@@ -41,13 +45,21 @@ async function Messages() {
   const messages = await readJson<Page>("/api/declarant-messages?page=0").catch(() => null);
   const models = await readJson<Models>("/api/document-models").catch(() => null);
   const canPrepare = can(account, "message.prepare");
+  const canTest = can(account, "sms.test");
+  const sms = models?.sms;
+  const smsStatus = canTest && sms
+    ? sms.configured
+      ? `Unikron ${sms.apiVersion} · ${sms.production ? "Mode production" : "Mode test"}`
+      : "Service SMS indisponible"
+    : undefined;
   return (
     <Page className="max-w-6xl">
       <PageHeader
         title="SMS aux déclarants"
+        description={smsStatus}
         actions={canPrepare ? (
           <>
-            {can(account, "sms.test") ? <TestSmsForm /> : null}
+            {canTest && !sms?.production ? <TestSmsForm /> : null}
             <ActionDialog label="Préparer un message" title="Préparer un message" variant="default"><MessageForm /></ActionDialog>
           </>
         ) : undefined}
