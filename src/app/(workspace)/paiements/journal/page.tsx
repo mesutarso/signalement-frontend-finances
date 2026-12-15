@@ -5,6 +5,7 @@ import { FilterBar } from "@/components/filter-bar";
 import { Figure, Figures } from "@/components/figures";
 import { LedgerEmpty } from "@/components/ledger";
 import { Page, PageHeader, PageSection, PageSkeleton } from "@/components/page";
+import { RefreshButton } from "@/components/refresh-button";
 import { TablePagination } from "@/components/table-pagination";
 import { Alert, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -22,9 +23,12 @@ import { TransferCheckForm, TransferRetryForm } from "@/modules/report/ui/transf
 
 const JOURNAL = "/paiements/journal";
 const ENVIRONMENTS = { sandbox: "Sandbox", production: "Production" } as const;
-const STATUSES = { paid: "Réussi", failed: "Échoué", pending: "En cours", unknown: "À confirmer" } as const;
+const STATUSES = { paid: "Versé", failed: "Refusé", pending: "En attente", unknown: "À rapprocher" } as const;
 const UUID = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
 const date = new Intl.DateTimeFormat("fr-FR", { dateStyle: "short", timeStyle: "short", timeZone: "Africa/Kinshasa" });
+const smsStates: Record<string, string> = {
+  queued: "En file", sending: "En cours", accepted: "Soumis à Unikron", failed: "Échec", unknown: "À vérifier", cancelled: "Annulé",
+};
 const ERRORS: Record<string, string> = {
   declined: "Refusé par l’opérateur", authentication: "Authentification Araka refusée", "circuit-open": "Service temporairement indisponible",
   busy: "Service occupé", "provider-unavailable": "Opérateur temporairement indisponible", "invalid-order": "Ordre invalide",
@@ -40,10 +44,17 @@ type Environment = keyof typeof ENVIRONMENTS;
 type Status = keyof typeof STATUSES;
 type Entry = {
   id: string; rewardId: string; statementId: string; statementReference: string; reference: string; transactionId: string | null;
-  provider: string; amount: number; state: Status | "submitting" | "queued"; code: string; startedAt: string; updatedAt: string; retryable: boolean;
+  provider: string; amount: number; state: Status | "submitting" | "queued"; code: string; startedAt: string; updatedAt: string;
+  lastCheckedAt?: string | null; providerReason?: string | null; readySms?: string | null; paidSms?: string | null; retryable: boolean;
+};
+type Monitoring = {
+  operators: { operator: string; paid: number; pending: number; refused: number; uncertain: number }[];
+  overdueTransfers: number; smsIssues: number; dueAmount: number | null;
+  balance: { available: number | null; reserved: number | null; code: string; low: boolean; checkedAt: string } | null;
 };
 type Journal = {
   environment: Environment; activeEnvironment: Environment; configured: boolean; counts: Record<Status, number>; entries: ListPage<Entry>;
+  monitoring?: Monitoring;
 };
 
 export default function JournalPage({ searchParams }: PageProps<"/paiements/journal">) {
@@ -72,14 +83,15 @@ async function PaymentJournal({ searchParams }: Pick<PageProps<"/paiements/journ
   const back = can(account, "report.read") ? { href: "/paiements", label: "Paiements" } : { href: "/etats", label: "États de paiement" };
 
   return <Page>
-    <PageHeader title="Journal des transactions Araka" back={back} />
+    <PageHeader title="Journal des transactions Araka" back={back} actions={<RefreshButton />} />
     {!journal ? <Alert variant="destructive"><AlertTitle>Le journal des transactions est indisponible.</AlertTitle></Alert> : <>
       <Figures>
-        <Figure compact label="Réussis" value={journal.counts.paid.toLocaleString("fr-FR")} />
-        <Figure compact label="Échoués" value={journal.counts.failed.toLocaleString("fr-FR")} />
-        <Figure compact label="En cours" value={journal.counts.pending.toLocaleString("fr-FR")} />
-        <Figure compact label="À confirmer" value={journal.counts.unknown.toLocaleString("fr-FR")} />
+        <Figure compact label="Versés" value={journal.counts.paid.toLocaleString("fr-FR")} />
+        <Figure compact label="Refusés" value={journal.counts.failed.toLocaleString("fr-FR")} />
+        <Figure compact label="En attente" value={journal.counts.pending.toLocaleString("fr-FR")} />
+        <Figure compact label="À rapprocher" value={journal.counts.unknown.toLocaleString("fr-FR")} />
       </Figures>
+      {journal.monitoring ? <MonitoringSummary monitoring={journal.monitoring} /> : null}
       <FilterBar key={`${journal.environment}:${status}`} action={JOURNAL} label="Filtres du journal des transactions"
         clearHref={status || environment && environment !== journal.activeEnvironment ? JOURNAL : undefined}
         secondary={<Field>
@@ -101,18 +113,20 @@ async function PaymentJournal({ searchParams }: Pick<PageProps<"/paiements/journ
           <Table aria-label="Transactions de récompense">
             <TableHeader><TableRow>
               <TableHead>État de paiement</TableHead><TableHead>Référence Araka</TableHead><TableHead>Montant</TableHead>
-              <TableHead>Opérateur</TableHead><TableHead>Statut</TableHead><TableHead>Actualisé le</TableHead><TableHead>Actions</TableHead>
+              <TableHead>Opérateur</TableHead><TableHead>Statut</TableHead><TableHead>Dernière vérification</TableHead><TableHead>Actions</TableHead>
             </TableRow></TableHeader>
             <TableBody>{journal.entries.items.map(entry => {
               const history = new URLSearchParams(query);
               history.set("historique", entry.rewardId);
               return <TableRow key={entry.id}>
                 <TableCell><Link href={`/etats/${entry.statementId}`} className="font-medium text-primary hover:underline">{entry.statementReference}</Link></TableCell>
-                <TableCell className="whitespace-nowrap">{entry.reference}</TableCell>
+                <TableCell className="whitespace-nowrap">{entry.reference}
+                  {entry.transactionId ? <div className="text-xs text-muted-foreground">{entry.transactionId}</div> : null}
+                </TableCell>
                 <TableCell className="whitespace-nowrap tabular-nums">{francs(entry.amount)}</TableCell>
                 <TableCell>{operator(entry.provider)}</TableCell>
                 <TableCell><TransactionStatus entry={entry} /></TableCell>
-                <TableCell className="whitespace-nowrap">{date.format(new Date(entry.updatedAt))}</TableCell>
+                <TableCell className="whitespace-nowrap">{entry.lastCheckedAt ? date.format(new Date(entry.lastCheckedAt)) : "—"}</TableCell>
                 <TableCell><div className="flex flex-wrap gap-2">
                   <Button variant="ghost" size="sm" nativeButton={false} render={<Link href={`${JOURNAL}?${history}#historique`} />}>Historique</Button>
                   {canRetry && entry.retryable ? <TransferRetryForm key={entry.id} id={entry.id} statementId={entry.statementId} /> : null}
@@ -149,6 +163,36 @@ function operator(provider: string) {
   return TRANSFER_OPERATORS.find(([code]) => code === provider.toLowerCase())?.[1] ?? provider;
 }
 
+function MonitoringSummary({ monitoring }: { monitoring: Monitoring }) {
+  const { balance, dueAmount, overdueTransfers, smsIssues, operators } = monitoring;
+  return <PageSection title="Suivi des paiements">
+    {balance || dueAmount !== null ? <Figures>
+      {dueAmount !== null ? <Figure compact label="Montant autorisé restant" value={francs(dueAmount)} /> : null}
+      {balance ? <Figure compact label="Solde Araka disponible" value={balance.available !== null ? francs(balance.available) : "Indisponible"} /> : null}
+      {balance?.reserved != null ? <Figure compact label="Solde réservé" value={francs(balance.reserved)} /> : null}
+    </Figures> : null}
+    {balance?.low ? <Alert variant="destructive"><AlertTitle>Solde Araka sous le seuil configuré</AlertTitle></Alert> : null}
+    {balance?.code === "authentication" || balance?.code === "unavailable" ? <Alert variant="destructive">
+      <AlertTitle>{balance.code === "authentication" ? "Authentification Araka refusée" : "Solde Araka indisponible"}</AlertTitle>
+    </Alert> : null}
+    {overdueTransfers > 0 || smsIssues > 0 ? <Alert>
+      <AlertTitle>
+        {overdueTransfers > 0 ? `${overdueTransfers} versement(s) à suivre depuis plus de 30 min. ` : ""}
+        {smsIssues > 0 ? `${smsIssues} SMS à vérifier.` : ""}
+      </AlertTitle>
+    </Alert> : null}
+    {operators.length ? <Table aria-label="Montants par opérateur">
+      <TableHeader><TableRow><TableHead>Opérateur</TableHead><TableHead>Versés</TableHead><TableHead>En attente</TableHead>
+        <TableHead>Refusés</TableHead><TableHead>À rapprocher</TableHead></TableRow></TableHeader>
+      <TableBody>{operators.map(item => <TableRow key={item.operator}>
+        <TableCell>{operator(item.operator)}</TableCell><TableCell>{francs(item.paid)}</TableCell>
+        <TableCell>{francs(item.pending)}</TableCell><TableCell>{francs(item.refused)}</TableCell>
+        <TableCell>{francs(item.uncertain)}</TableCell>
+      </TableRow>)}</TableBody>
+    </Table> : null}
+  </PageSection>;
+}
+
 function TransactionStatus({ entry }: { entry: Entry }) {
   const state = entry.state === "submitting" || entry.state === "queued" ? "pending" : entry.state;
   const detail = ERRORS[entry.code] ?? (state === "failed" ? "Le versement a échoué." : null);
@@ -157,5 +201,8 @@ function TransactionStatus({ entry }: { entry: Entry }) {
       {entry.state === "queued" ? "En file d’envoi" : STATUSES[state]}
     </Badge>
     {detail ? <p className="mt-1 text-xs text-muted-foreground">{detail}</p> : null}
+    {entry.providerReason ? <p className="mt-1 text-xs text-muted-foreground">{entry.providerReason}</p> : null}
+    {entry.readySms ? <p className="mt-1 text-xs text-muted-foreground">SMS autorisation · {smsStates[entry.readySms]}</p> : null}
+    {entry.paidSms ? <p className="mt-1 text-xs text-muted-foreground">SMS paiement · {smsStates[entry.paidSms]}</p> : null}
   </>;
 }
