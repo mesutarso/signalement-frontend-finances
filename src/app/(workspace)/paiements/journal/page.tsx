@@ -28,13 +28,19 @@ const date = new Intl.DateTimeFormat("fr-FR", { dateStyle: "short", timeStyle: "
 const ERRORS: Record<string, string> = {
   declined: "Refusé par l’opérateur", authentication: "Authentification Araka refusée", "circuit-open": "Service temporairement indisponible",
   busy: "Service occupé", "provider-unavailable": "Opérateur temporairement indisponible", "invalid-order": "Ordre invalide",
+  "authentication-unavailable": "Connexion à Araka temporairement indisponible",
+  "proof-incomplete": "Araka n’a pas fourni tous les détails du versement",
+  "proof-mismatch": "Les détails fournis par Araka diffèrent de l’ordre autorisé",
+  "provider-transaction-reused": "Cette référence Araka correspond déjà à un autre versement",
+  "payment-beneficiary": "Le bénéficiaire a changé ou ne peut plus être payé",
+  "payment-amount": "Le montant autorisé a changé",
 };
 
 type Environment = keyof typeof ENVIRONMENTS;
 type Status = keyof typeof STATUSES;
 type Entry = {
   id: string; rewardId: string; statementId: string; statementReference: string; reference: string; transactionId: string | null;
-  provider: string; amount: number; state: Status | "submitting"; code: string; startedAt: string; updatedAt: string; retryable: boolean;
+  provider: string; amount: number; state: Status | "submitting" | "queued"; code: string; startedAt: string; updatedAt: string; retryable: boolean;
 };
 type Journal = {
   environment: Environment; activeEnvironment: Environment; configured: boolean; counts: Record<Status, number>; entries: ListPage<Entry>;
@@ -144,9 +150,12 @@ function operator(provider: string) {
 }
 
 function TransactionStatus({ entry }: { entry: Entry }) {
-  const state = entry.state === "submitting" ? "pending" : entry.state;
+  const state = entry.state === "submitting" || entry.state === "queued" ? "pending" : entry.state;
+  const detail = ERRORS[entry.code] ?? (state === "failed" ? "Le versement a échoué." : null);
   return <>
-    <Badge variant={state === "paid" ? "success" : state === "failed" ? "destructive" : "secondary"}>{STATUSES[state]}</Badge>
-    {state === "failed" ? <p className="mt-1 text-xs text-muted-foreground">{ERRORS[entry.code] ?? entry.code}</p> : null}
+    <Badge variant={state === "paid" ? "success" : state === "failed" ? "destructive" : "secondary"}>
+      {entry.state === "queued" ? "En file d’envoi" : STATUSES[state]}
+    </Badge>
+    {detail ? <p className="mt-1 text-xs text-muted-foreground">{detail}</p> : null}
   </>;
 }

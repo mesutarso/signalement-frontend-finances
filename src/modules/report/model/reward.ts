@@ -33,6 +33,7 @@ export function rewardPaymentStatus(reward: Reward): {
   switch (reward.payment?.state) {
     case "paid": return { label: "Payée", variant: "success" };
     case "test-paid": return { label: "Test réussi", variant: "secondary" };
+    case "queued": return { label: "En file d’envoi", variant: "secondary" };
     case "submitting":
     case "pending": return { label: "En cours", variant: "secondary" };
     case "unknown": return { label: "À confirmer", variant: "warning" };

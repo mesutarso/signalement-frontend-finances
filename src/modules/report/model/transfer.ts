@@ -24,6 +24,7 @@ export function transferLabel(transfer: PaymentTransfer): string {
   if (transfer.state === "paid") return transfer.environment === "sandbox" ? "Test réussi" : "Payé";
   if (transfer.state === "failed") return "Échec";
   if (transfer.state === "unknown") return "À confirmer";
+  if (transfer.state === "queued") return "En file d’envoi";
   return "En cours";
 }
 

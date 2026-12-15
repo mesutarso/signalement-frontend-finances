@@ -14,7 +14,7 @@ export function TransferDetails({ transfer, canCheck, statementId }: { transfer:
     <p className="ref text-muted-foreground">{transfer.reference}</p>
     {transfer.transactionId ? <p className="ref break-all text-sm text-muted-foreground">Référence Araka : {transfer.transactionId}</p> : null}
     <p className="text-sm text-muted-foreground">{reportedAtLabel(transfer.updatedAt)}</p>
-    {canCheck && !["paid", "failed"].includes(transfer.state) ? <TransferCheckForm id={transfer.id} statementId={statementId} /> : null}
+    {canCheck && ["submitting", "pending", "unknown"].includes(transfer.state) ? <TransferCheckForm id={transfer.id} statementId={statementId} /> : null}
   </div>;
 }
 
