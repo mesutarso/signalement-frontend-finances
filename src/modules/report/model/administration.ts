@@ -8,6 +8,8 @@ export type DeclarantOverview = {
   total: number;
   validated: number;
   validatedRewardAmount: number;
+  paidAmount: number;
+  outstandingAmount: number;
   rejected: number;
   duplicates: number;
   pending: number;
