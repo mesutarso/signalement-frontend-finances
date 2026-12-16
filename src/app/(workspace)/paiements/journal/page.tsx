@@ -45,8 +45,8 @@ const ERRORS: Record<string, string> = {
 type Environment = keyof typeof ENVIRONMENTS;
 type Status = keyof typeof STATUSES;
 type Entry = {
-  id: string; rewardId: string; statementId: string; statementReference: string; reference: string; transactionId: string | null;
-  batchId: string | null; provider: string; amount: number; state: Status | "submitting" | "queued"; code: string; startedAt: string; updatedAt: string;
+  id: string; rewardId: string; statementId: string; statementReference: string; reference: string | null; transactionId: string | null;
+  batchId: string | null; provider: string; amount: number; state: Status | "submitting" | "queued" | "blocked"; code: string | null; startedAt: string; updatedAt: string;
   lastCheckedAt?: string | null; providerReason?: string | null; readySms?: string | null; paidSms?: string | null; retryable: boolean;
 };
 type Monitoring = {
@@ -181,7 +181,7 @@ function AttemptHistory({ id, title, entries, query, empty }: {
             <TableBody>{entries.map(entry => <TableRow key={entry.id}>
               <TableCell className="whitespace-nowrap">{date.format(new Date(entry.startedAt))}</TableCell>
               <TableCell><Link href={`/etats/${entry.statementId}`} className="text-primary hover:underline">{entry.statementReference}</Link>
-                <p>{entry.reference}</p>{entry.transactionId ? <p className="text-xs text-muted-foreground">{entry.transactionId}</p> : null}
+                {entry.reference ? <p>{entry.reference}</p> : null}{entry.transactionId ? <p className="text-xs text-muted-foreground">{entry.transactionId}</p> : null}
               </TableCell>
               <TableCell className="tabular-nums">{francs(entry.amount)}</TableCell>
               <TableCell>{operator(entry.provider)}</TableCell>
@@ -242,11 +242,12 @@ function MonitoringSummary({ monitoring, admin }: { monitoring: Monitoring; admi
 }
 
 function TransactionStatus({ entry }: { entry: Entry }) {
-  const state = entry.state === "submitting" || entry.state === "queued" ? "pending" : entry.state;
-  const detail = ERRORS[entry.code] ?? (state === "failed" ? "Le versement a échoué." : null);
+  const state = entry.state === "submitting" || entry.state === "queued" ? "pending"
+    : entry.state === "blocked" ? "failed" : entry.state;
+  const detail = (entry.code ? ERRORS[entry.code] : null) ?? (state === "failed" ? "Le versement a échoué." : null);
   return <>
     <Badge variant={state === "paid" ? "success" : state === "failed" ? "destructive" : "secondary"}>
-      {entry.state === "queued" ? "En file d’envoi" : STATUSES[state]}
+      {entry.state === "queued" ? "En file d’envoi" : entry.state === "blocked" ? "Bloqué" : STATUSES[state]}
     </Badge>
     {detail ? <p className="mt-1 text-xs text-muted-foreground">{detail}</p> : null}
     {entry.providerReason ? <p className="mt-1 text-xs text-muted-foreground">{entry.providerReason}</p> : null}
