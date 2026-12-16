@@ -61,6 +61,8 @@ export async function ReportDetails({
   return <ReportScreen
     report={report}
     canAnalyze={canAnalyze}
+    canRecoverPhotos={report.needsPhotoRecovery && canAnalyze && (report.validationState === "doubt"
+      || (can(account, "import.run") && ["validated", "rejected", "legacy"].includes(report.validationState)))}
     canAssign={canAssign}
     canReview={canReview}
     canDecide={canDecide}
