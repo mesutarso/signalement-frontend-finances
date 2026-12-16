@@ -102,6 +102,7 @@ export type ReportDetail = ReportSummary & {
   reporterEmail: string | null;
   reporterPhone: string | null;
   reporterUserId: string | null;
+  needsPhotoRecovery: boolean;
   photos: ReportPhoto[];
   photoRequests: PhotoRequest[];
   duplicates: DuplicateAlert[];

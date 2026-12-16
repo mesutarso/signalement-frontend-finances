@@ -15,6 +15,7 @@ import { ReportWorkspace } from "@/modules/report/ui/report-photos";
 export function ReportScreen({
   report,
   canAnalyze,
+  canRecoverPhotos,
   canAssign,
   canReview,
   canDecide,
@@ -27,6 +28,7 @@ export function ReportScreen({
 }: {
   report: ReportDetail;
   canAnalyze: boolean;
+  canRecoverPhotos: boolean;
   canAssign: boolean;
   canReview: boolean;
   canDecide: boolean;
@@ -159,6 +161,7 @@ export function ReportScreen({
         reviewAction={reviewAction}
         reportId={report.id}
         photos={report.photos}
+        canRecoverPhotos={canRecoverPhotos}
         photoRequests={report.photoRequests}
         canRequest={canReview}
         analysisPhotoId={analysisPhotoId}

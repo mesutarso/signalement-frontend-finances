@@ -1,12 +1,14 @@
 "use client";
 
 import Image from "next/image";
-import { useState, type ComponentProps, type ReactNode } from "react";
+import { useActionState, useState, type ComponentProps, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { Dialog } from "@base-ui/react/dialog";
 import { Tabs } from "@base-ui/react/tabs";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { ArrowLeft01Icon, ArrowRight01Icon, Cancel01Icon, MaximizeScreenIcon } from "@hugeicons/core-free-icons";
+import { recoverPhotos } from "@/modules/report/actions/recover-photos";
+import { Spinner } from "@/components/ui/spinner";
 import { Button } from "@/components/ui/button";
 import { Empty, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { PageHeader } from "@/components/page";
@@ -24,6 +26,7 @@ export function ReportWorkspace({
   photos,
   photoRequests,
   canRequest,
+  canRecoverPhotos,
   analysisPhotoId,
   analysisPending,
   information,
@@ -38,6 +41,7 @@ export function ReportWorkspace({
   photos: ReportPhoto[];
   photoRequests: PhotoRequest[];
   canRequest: boolean;
+  canRecoverPhotos: boolean;
   analysisPhotoId?: string | null;
   analysisPending: boolean;
   information: ReactNode;
@@ -87,6 +91,7 @@ export function ReportWorkspace({
           ) : (
             <Empty className="min-h-44 bg-muted"><EmptyHeader><EmptyTitle>Aucune pièce jointe</EmptyTitle></EmptyHeader></Empty>
           )}
+          <PhotoRecovery key={reportId} reportId={reportId} enabled={canRecoverPhotos} partial={!!photo} />
         </section>
         <Tabs.Root value={activeTab} onValueChange={setActiveTab} className="min-w-0 rounded-lg border bg-card">
           <Tabs.List aria-label="Informations du dossier" className="flex min-w-0 overflow-x-auto border-b px-2">
@@ -112,6 +117,23 @@ export function ReportWorkspace({
         </Tabs.Root>
       </div>
     </>
+  );
+}
+
+function PhotoRecovery({ reportId, enabled, partial }: { reportId: string; enabled: boolean; partial: boolean }) {
+  const [message, action, pending] = useActionState(recoverPhotos.bind(null, reportId), null);
+  if (!enabled && !message && !pending) return null;
+  return (
+    <form action={action} className="grid justify-items-start gap-2">
+      {enabled ? (
+        <Button type="submit" variant="outline" size="sm" disabled={pending}>
+          {pending ? <><Spinner />Récupération en cours…</> : "Relancer la récupération des photos"}
+        </Button>
+      ) : null}
+      <p role="status" className="text-sm text-muted-foreground empty:hidden">
+        {pending ? null : message ?? (partial ? "Certaines photos sont manquantes." : null)}
+      </p>
+    </form>
   );
 }
 
