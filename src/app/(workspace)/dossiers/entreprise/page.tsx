@@ -51,8 +51,8 @@ async function CompanyDetails({ searchParams }: Pick<PageProps<"/dossiers/entrep
   const backHref = `${fromTaxpayers ? "/contribuables" : "/dossiers"}${back.size ? `?${back}` : ""}`;
   const { company, reports } = detail;
   const canExport = can(account, "taxpayer.read") && can(account, "report.export");
-  const reportHref = canExport && company.validated > 0 && company.taxId
-    ? `/contribuables/rapport?${new URLSearchParams({ nif: company.taxId })}`
+  const reportHref = canExport && company.validated > 0
+    ? `/contribuables/rapport?${new URLSearchParams(nif ? { nif } : { nom: name })}`
     : null;
   return (
     <Page className="max-w-6xl">
@@ -62,9 +62,6 @@ async function CompanyDetails({ searchParams }: Pick<PageProps<"/dossiers/entrep
           <Button nativeButton={false} render={<a href={reportHref} />}>Générer le rapport PDF</Button>
         ) : undefined}
       />
-      {canExport && company.validated > 0 && !company.taxId ? (
-        <p className="text-sm text-muted-foreground">Le NIF est nécessaire pour générer le rapport PDF.</p>
-      ) : null}
       <Figures>
         <Figure compact label="Signalements validés" value={company.validated.toLocaleString("fr-FR")} />
         <Figure compact label="Signalements rejetés" value={company.rejected.toLocaleString("fr-FR")} />

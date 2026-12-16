@@ -196,10 +196,12 @@ async function Journal({ searchParams }: Pick<PageProps<"/journal">, "searchPara
             <TableBody>
               {journal.entries.map((entry) => {
                 const pdfId = entry.action === "taxpayer-report-pdf" ? entry.objectId : null;
+                const byName = pdfId?.startsWith("nom:");
                 const separator = pdfId?.lastIndexOf(" / ") ?? -1;
                 const nif = pdfId && separator > 0 ? pdfId.slice(0, separator) : null;
-                const href = nif
-                  ? `/dossiers/entreprise?${new URLSearchParams({ nif, origine: "contribuables" })}`
+                const company: Record<string, string> | null = byName && entry.details ? { nom: entry.details } : nif ? { nif } : null;
+                const href = company
+                  ? `/dossiers/entreprise?${new URLSearchParams({ ...company, origine: "contribuables" })}`
                   : journalHref(entry.objectType, entry.objectId);
                 const object = OBJECTS[entry.objectType] ?? entry.objectType;
                 return <TableRow key={entry.id}>
@@ -211,7 +213,7 @@ async function Journal({ searchParams }: Pick<PageProps<"/journal">, "searchPara
                   <TableCell><div className="flex items-center justify-between gap-3">
                     <div>
                       <span>{object}</span>
-                      {pdfId ? <p className="text-xs break-all whitespace-normal text-muted-foreground">{pdfId}</p> : null}
+                      {pdfId ? <p className="text-xs break-all whitespace-normal text-muted-foreground">{byName ? pdfId.slice(4) : pdfId}</p> : null}
                     </div>
                     {href ? <Button variant="outline" size="sm" nativeButton={false} render={<Link href={href} />}>Ouvrir<span className="sr-only"> · {object}</span></Button> : null}
                   </div></TableCell>
