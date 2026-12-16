@@ -1,12 +1,14 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
+import { FilterBar } from "@/components/filter-bar";
 import { LedgerEmpty } from "@/components/ledger";
 import { Page, PageHeader, PageSkeleton } from "@/components/page";
 import { TablePagination } from "@/components/table-pagination";
 import { Alert, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { readJson } from "@/lib/api";
 import { can } from "@/modules/access/model/account";
@@ -32,13 +34,16 @@ async function Rewards({ searchParams }: Pick<PageProps<"/recompenses">, "search
   const params = await searchParams;
   const page = pageIndex(params.page);
   const sort = params.sort === "amount-desc" || params.sort === "amount-asc" ? params.sort : "recent";
-  const context = `/recompenses?sort=${sort}&page=${page}`;
+  const query = typeof params.q === "string" ? params.q.trim().slice(0, 120) : "";
+  const search = query ? `&q=${encodeURIComponent(query)}` : "";
+  const searchLabel = canPay || can(account, "report.identity") ? "Nom ou numéro de téléphone" : "Numéro de téléphone";
   const id = typeof params.examiner === "string" && /^[a-f0-9-]{36}$/i.test(params.examiner) ? params.examiner : null;
   const [rewards, reports] = await Promise.all([
-    readJson<RewardPage>(`/api/rewards/declarants?page=${page}&sort=${sort}`).catch(() => null),
+    readJson<RewardPage>(`/api/rewards/declarants?page=${page}&sort=${sort}${search}`).catch(() => null),
     id ? readJson<ListPage<RewardReport>>(`/api/rewards/declarants/${id}/reports?page=${pageIndex(params.signalements)}`).catch(() => null) : null,
   ]);
 
+  const context = `/recompenses?sort=${sort}&page=${rewards?.page ?? page}${search}`;
   if (id) {
     const group = rewards?.items.find(item => item.reportId === id);
     return <Page className="max-w-6xl">
@@ -61,6 +66,14 @@ async function Rewards({ searchParams }: Pick<PageProps<"/recompenses">, "search
           {can(account, "payment.read") && <Button variant="outline" nativeButton={false} render={<Link href="/paiements/journal" />}>Journal des transactions</Button>}
           {can(account, "payment.read") && <Button variant="outline" nativeButton={false} render={<Link href="/etats" />}>États de paiement</Button>}
         </>} />
+      <div className="max-w-2xl">
+        <FilterBar key={query} action="/recompenses" label="Rechercher un déclarant" submitLabel="Rechercher"
+          clearHref={query ? `/recompenses?sort=${sort}` : undefined}>
+          <input type="hidden" name="sort" value={sort} />
+          <Input type="search" name="q" aria-label={searchLabel} placeholder={searchLabel}
+            defaultValue={query} maxLength={120} autoComplete="off" />
+        </FilterBar>
+      </div>
       {!rewards ? <Alert variant="destructive"><AlertTitle>Les récompenses sont indisponibles. Actualisez la page.</AlertTitle></Alert> : (
         <div className="grid min-w-0 gap-4">
           {canPay && !rewards.paymentConfigured && <Alert variant="destructive"><AlertTitle>Le service de versement Araka est indisponible.</AlertTitle></Alert>}
@@ -70,7 +83,7 @@ async function Rewards({ searchParams }: Pick<PageProps<"/recompenses">, "search
               {([["recent", "À payer en premier"], ["amount-desc", "Montant décroissant"], ["amount-asc", "Montant croissant"]] as const)
                 .map(([value, label]) => (
                   <Button key={value} size="sm" variant={sort === value ? "default" : "outline"} nativeButton={false}
-                    render={<Link href={value === "recent" ? "/recompenses" : `/recompenses?sort=${value}`}
+                    render={<Link href={value === "recent" && !query ? "/recompenses" : `/recompenses?sort=${value}${search}`}
                       aria-current={sort === value ? "page" : undefined} />}>{label}</Button>
                 ))}
             </nav>
@@ -78,7 +91,9 @@ async function Rewards({ searchParams }: Pick<PageProps<"/recompenses">, "search
           <RewardsTable key={`${account.id}:${rewards.environment}`} groups={rewards.items} environment={rewards.environment}
             configured={rewards.paymentConfigured} canPay={canPay} canReturn={canPay || can(account, "reward.approve")}
             context={context} />
-          {!rewards.items.length && <LedgerEmpty>Aucune facture validée en attente de paiement.</LedgerEmpty>}
+          {!rewards.items.length && <LedgerEmpty>{query
+            ? "Aucun déclarant avec des factures validées non payées ne correspond à cette recherche."
+            : "Aucune facture validée en attente de paiement."}</LedgerEmpty>}
           <TablePagination page={rewards.page} size={rewards.size} total={rewards.total} label="Pagination des déclarants" />
         </div>
       )}
