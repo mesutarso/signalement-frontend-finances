@@ -76,7 +76,7 @@ function CommandBody({ account, onClose }: { account: Account; onClose: () => vo
     .filter((section) => section.items.length > 0);
 
   const search: NavItem | null = trimmed && canReadReports(account)
-    ? { href: `/signalements?scope=all&q=${encodeURIComponent(trimmed)}`, label: `Chercher « ${trimmed} » dans les signalements`, icon: InboxIcon }
+    ? { href: `/signalements?validation=all&q=${encodeURIComponent(trimmed)}`, label: `Chercher « ${trimmed} » dans les signalements`, icon: InboxIcon }
     : null;
   const flat = [...(search ? [search] : []), ...sections.flatMap((section) => section.items)];
 

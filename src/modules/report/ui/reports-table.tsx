@@ -10,11 +10,13 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { REJECTION_REASONS, UNREADABLE_MESSAGE } from "@/modules/report/model/assessment";
 import { findingLabel, formatDeclarantName, reportedAtParts, type ReportSummary } from "@/modules/report/model/report";
 import { ClickableReportRow } from "@/modules/report/ui/clickable-report-row";
+import { ReviewRow } from "@/modules/report/ui/review-queue";
+import type { ReviewSession } from "@/modules/report/model/review-queue";
 import { ValidationTag } from "@/modules/report/ui/report-marks";
 
 type ReportRow = Pick<ReportSummary,
-  "id" | "work" | "state" | "validationState" | "screeningReason" | "assigneeName" | "reportedAt" | "reporterName"
-> & { title: string; href: string };
+  "id" | "work" | "state" | "validationState" | "screeningReason" | "reportedAt" | "reporterName"
+> & { title: string; href: string; reviewer: boolean; session?: ReviewSession };
 
 const features = tableFeatures({ rowPaginationFeature });
 const column = createColumnHelper<typeof features, ReportRow>();
@@ -63,10 +65,6 @@ const decisionColumn = column.display({
 });
 
 const reportTracking = column.columns([
-  column.accessor("assigneeName", {
-    header: "Agent",
-    cell: ({ getValue }) => getValue() || "Non affecté",
-  }),
   column.accessor("reportedAt", {
     header: "Reçu le",
     cell: ({ getValue }) => {
@@ -76,10 +74,12 @@ const reportTracking = column.columns([
   }),
   column.display({
     id: "actions",
-    header: () => <span className="sr-only">Actions</span>,
-    cell: ({ row: { original: { href, title } } }) => (
-      <Button size="sm" variant="default" nativeButton={false} render={<Link href={href} />}>
-        Voir plus<span className="sr-only"> — {title}</span>
+    header: () => <span className="block text-right">Traitement</span>,
+    cell: ({ row: { original: report } }) => report.reviewer && report.validationState === "doubt" ? (
+      <ReviewRow id={report.id} session={report.session} href={report.href} />
+    ) : (
+      <Button size="sm" variant="outline" nativeButton={false} render={<Link href={report.href} />}>
+        Consulter<span className="sr-only"> — {report.title}</span>
       </Button>
     ),
   }),
@@ -117,7 +117,7 @@ const cellClasses: Record<string, string> = {
   reporterName: "max-w-52 whitespace-normal break-words",
   decision: "min-w-40 max-w-64 break-words whitespace-normal",
   reportedAt: "tabular-nums",
-  actions: "text-right",
+  actions: "min-w-40 text-right",
 };
 
 export function ReportsTable({ rows, pageIndex, pageSize, total, validatedOnly }: {
@@ -179,8 +179,8 @@ export function ReportsTable({ rows, pageIndex, pageSize, total, validatedOnly }
   );
 }
 
-const signalementSkeletonWidths = ["w-32", "w-28", "w-28", "w-16", "w-24", "w-16", "w-20", "w-16"];
-const dossierSkeletonWidths = ["w-32", "w-28", "w-20", "w-16", "w-24", "w-16", "w-20", "w-16"];
+const signalementSkeletonWidths = ["w-32", "w-28", "w-28", "w-16", "w-24", "w-20", "w-16"];
+const dossierSkeletonWidths = ["w-32", "w-28", "w-20", "w-16", "w-24", "w-20", "w-16"];
 
 export function ReportsTableSkeleton({ validatedOnly = false }: { validatedOnly?: boolean }) {
   const skeletonWidths = validatedOnly ? dossierSkeletonWidths : signalementSkeletonWidths;

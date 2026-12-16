@@ -5,7 +5,6 @@ import { readReports } from "@/modules/report/queries/read-reports";
 import { pageIndex } from "@/modules/report/model/administration";
 import { normalizeReportStatusFilter } from "@/modules/report/model/assessment";
 import { SIGNAL_FILTER_KEYS, WORK_FILTER_KEYS, type WorkFilters } from "@/modules/report/model/work-filters";
-import { readAssignees } from "@/modules/report/queries/read-assignees";
 import { ReportList } from "@/modules/report/ui/report-list";
 
 function first(value: string | string[] | undefined): string {
@@ -23,33 +22,26 @@ export async function ReportsContent({ searchParams, validatedOnly = false }: {
   if (!can(account, "report.read")) redirect("/");
   const params = await searchParams;
   const q = first(params.q).trim();
-  const validation = validatedOnly ? "validated" : normalizeReportStatusFilter(first(params.validation));
-  const scope = first(params.scope);
-  const agent = first(params.agent) || (!validatedOnly && (scope === "mine" || scope === "unassigned") ? scope : "");
-  const assignment = validatedOnly ? scope : agent;
+  const validation = validatedOnly ? "validated" : normalizeReportStatusFilter(first(params.validation)) || (account.role === "AGENT" ? "doubt" : "all");
   const keys = validatedOnly ? WORK_FILTER_KEYS : SIGNAL_FILTER_KEYS;
   const filters: WorkFilters = {
     ...Object.fromEntries(keys.map((key) => [key, first(params[key])])),
     q,
-    scope: validatedOnly ? scope || "all" : "",
-    agent,
+    sort: first(params.sort) || (validation === "doubt" ? "oldest" : "newest"),
     validation,
     origin: !validatedOnly && validation === "validated" ? "signalements" : "",
   };
-  const assignees = readAssignees();
   const page = readReports({
     ...filters,
     page: pageIndex(params.page),
     validation: validation || "all",
-    assigneeId: assignment === "mine" ? account.id : agent || undefined,
-    unassigned: assignment === "unassigned",
   });
-  const [agents, resultPage] = validatedOnly ? await Promise.all([assignees, page]) : [assignees, page];
   return (
     <ReportList
-      page={resultPage}
+      page={page}
       filters={filters}
-      assignees={agents}
+      reviewer={!validatedOnly && can(account, "report.review")}
+      monitor={!validatedOnly && can(account, "report.monitor")}
       validatedOnly={validatedOnly}
       result={first(params.result)}
     />

@@ -2,14 +2,11 @@ import { FilterBar, FilterDateRange } from "@/components/filter-bar";
 import { Input } from "@/components/ui/input";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import type { Assignee } from "@/modules/report/model/report";
 import { REPORT_STATUS_FILTERS } from "@/modules/report/model/assessment";
 import { workParams, type WorkFilters } from "@/modules/report/model/work-filters";
 
 const choices = {
   validation: REPORT_STATUS_FILTERS,
-  scope: [["all", "Tous les dossiers"], ["mine", "Les miens"], ["unassigned", "Non affectés"]],
-  state: [["", "Toutes les affectations"], ["pending", "Non affectés"], ["assigned", "Affectés"]],
   vat: [["", "Tous"], ["unknown", "À confirmer"], ["registered", "Assujetti"], ["unregistered", "Non assujetti"]],
   reading: [["", "Toutes"], ["pending", "En attente"], ["done", "Terminée"], ["failed", "À reprendre"], ["unreadable", "Photo illisible"]],
   missing: [["", "Tous les dossiers"], ["any", "Informations manquantes"], ["nif", "NIF manquant"], ["number", "Numéro manquant"], ["date", "Date manquante"]],
@@ -38,26 +35,12 @@ function SearchFilter({ value }: { value?: string }) {
   );
 }
 
-function AgentFilter({ agents, value, includeScopes }: { agents: Assignee[]; value?: string; includeScopes?: boolean }) {
-  return (
-    <Field className="min-w-0">
-      <FieldLabel htmlFor="report-agent">Agent</FieldLabel>
-      <NativeSelect className="w-full" id="report-agent" name="agent" defaultValue={value}>
-        <NativeSelectOption value="">Tous les agents</NativeSelectOption>
-        {includeScopes && <NativeSelectOption value="mine">Mes dossiers</NativeSelectOption>}
-        {includeScopes && <NativeSelectOption value="unassigned">Non affectés</NativeSelectOption>}
-        {agents.map((agent) => <NativeSelectOption key={agent.id} value={agent.id}>{agent.username}</NativeSelectOption>)}
-      </NativeSelect>
-    </Field>
-  );
-}
-
-function SignalementFilters({ filters, agents }: { filters: WorkFilters; agents: Assignee[] }) {
-  const { q, validation, start, end, agent, sort } = filters;
-  const activeSort = sort && sort !== "newest" ? sort : "";
-  const advancedCount = Number(Boolean(start || end)) + Number(Boolean(agent)) + Number(Boolean(activeSort));
+function SignalementFilters({ filters }: { filters: WorkFilters }) {
+  const { q, validation, start, end, sort } = filters;
+  const activeSort = sort && sort !== (validation === "doubt" ? "oldest" : "newest") ? sort : "";
+  const advancedCount = Number(Boolean(start || end)) + Number(Boolean(activeSort));
   const active = workParams({
-    q, start, end, agent, sort: activeSort, validation: validation === "all" ? "" : validation,
+    q, start, end, sort: activeSort, validation: validation === "all" ? "" : validation,
   });
 
   return (
@@ -70,14 +53,13 @@ function SignalementFilters({ filters, agents }: { filters: WorkFilters; agents:
       advanced={{
         count: advancedCount,
         fields: (
-          <FieldGroup className="grid items-end gap-3 @sm:grid-cols-2 @3xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)]">
+          <FieldGroup className="grid items-end gap-3 @sm:grid-cols-2 @3xl:grid-cols-[2fr_1fr]">
             <FilterDateRange
               from={{ name: "start", value: start }}
               to={{ name: "end", value: end }}
               className="@sm:col-span-2 @3xl:col-span-1"
             />
             <SelectFilter name="sort" label="Trier par" filters={filters} />
-            <AgentFilter agents={agents} value={agent} includeScopes />
           </FieldGroup>
         ),
       }}
@@ -87,23 +69,21 @@ function SignalementFilters({ filters, agents }: { filters: WorkFilters; agents:
   );
 }
 
-const dossierAdvancedFilters = ["agent", "state", "vat", "reading", "missing", "duplicates", "photoRequest"] as const;
+const dossierAdvancedFilters = ["vat", "reading", "missing", "duplicates", "photoRequest"] as const;
 
-export async function QueueFilters({ filters, assignees, validatedOnly }: { filters: WorkFilters; assignees: Assignee[] | Promise<Assignee[]>; validatedOnly: boolean }) {
-  const agents = await assignees;
-  if (!validatedOnly) return <SignalementFilters filters={filters} agents={agents} />;
+export function QueueFilters({ filters, validatedOnly }: { filters: WorkFilters; validatedOnly: boolean }) {
+  if (!validatedOnly) return <SignalementFilters filters={filters} />;
 
-  const { scope = "all", q, sort, start, end } = filters;
+  const { q, sort, start, end } = filters;
   const advancedCount = Number(Boolean(start || end)) + Number(Boolean(sort && sort !== "newest"))
     + dossierAdvancedFilters.filter((name) => filters[name]).length;
-  const hasFilters = Boolean(q || advancedCount || scope !== "all");
+  const hasFilters = Boolean(q || advancedCount);
 
   return (
     <FilterBar
       key={workParams({ ...filters, page: "" }).toString()}
       action="/dossiers-valides"
       label="Filtres des dossiers validés"
-      secondary={<SelectFilter name="scope" label="Affectation" filters={filters} />}
       clearHref={hasFilters ? "/dossiers-valides" : undefined}
       advanced={{
         count: advancedCount,
@@ -115,8 +95,6 @@ export async function QueueFilters({ filters, assignees, validatedOnly }: { filt
               className="@sm:col-span-2"
             />
             <SelectFilter name="sort" label="Trier par" filters={filters} />
-            <AgentFilter agents={agents} value={filters.agent} />
-            <SelectFilter name="state" label="État d’affectation" filters={filters} />
             <SelectFilter name="vat" label="Assujettissement TVA" filters={filters} />
             <SelectFilter name="reading" label="Lecture des pièces" filters={filters} />
             <SelectFilter name="missing" label="Informations à compléter" filters={filters} />

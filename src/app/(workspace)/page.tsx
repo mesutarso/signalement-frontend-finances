@@ -39,17 +39,15 @@ async function Dashboard() {
 
   const reports = can(account, "report.read");
   if (!reports && can(account, "letter.read")) redirect("/courriers");
-  const personal = reports && account.role !== "AUDITOR";
   const admin = account.role === "ADMINISTRATOR";
   const indicators = reports && can(account, "indicator.read");
   const payments = can(account, "payment.read");
   const rewards = can(account, "reward.read") || can(account, "payment.execute");
-  const [recent, pending, validated, unassigned, mine, accounts, availability, activity, overview, statements] = await Promise.all([
+  const [recent, pending, validated, rejected, accounts, availability, activity, overview, statements] = await Promise.all([
     reports ? readReports({ validation: "all" }, 7).catch(() => null) : null,
     reports ? readReports({ validation: "doubt" }, 1).catch(() => null) : null,
     reports ? readReports({ validation: "validated" }, 1).catch(() => null) : null,
-    reports ? readReports({ unassigned: true }, 1).catch(() => null) : null,
-    personal ? readReports({ assigneeId: account.id }, 1).catch(() => null) : null,
+    reports ? readReports({ validation: "rejected" }, 1).catch(() => null) : null,
     admin ? readAccounts().catch(() => null) : null,
     readAvailability(),
     indicators ? readJson<Indicators>("/api/indicators").catch(() => null) : null,
@@ -57,7 +55,7 @@ async function Dashboard() {
     payments && !reports ? readJson<{ items: PaymentItem[] }>("/api/payment-statements?page=0").catch(() => null) : null,
   ]);
 
-  const missing = (reports && (!recent || !pending || !validated || !unassigned)) || (personal && !mine)
+  const missing = (reports && (!recent || !pending || !validated || !rejected))
     || (admin && !accounts) || (indicators && !activity) || (payments && (!overview || (!reports && !statements)));
   const date = new Intl.DateTimeFormat("fr-FR", {
     dateStyle: "full", timeStyle: "short", timeZone: "Africa/Kinshasa",
@@ -66,7 +64,7 @@ async function Dashboard() {
     { label: "Signalements", total: recent?.total, href: "/signalements", icon: InboxIcon, color: "bg-accent text-primary" },
     { label: "À vérifier", total: pending?.total, href: "/signalements?validation=doubt", icon: SearchList01Icon, color: "bg-warning-soft text-warning" },
     { label: "Dossiers validés", total: validated?.total, href: "/dossiers-valides", icon: FolderCheckIcon, color: "bg-success-soft text-success" },
-    { label: "Non affectés", total: unassigned?.total, href: "/signalements?agent=unassigned", icon: UserMinus01Icon, color: "bg-muted text-muted-foreground" },
+    { label: "Rejetés", total: rejected?.total, href: "/signalements?validation=rejected", icon: UserMinus01Icon, color: "bg-muted text-muted-foreground" },
   ];
 
   return (
@@ -112,7 +110,7 @@ async function Dashboard() {
           {payments && !reports && <RecentStatements role={account.role} items={statements?.items} />}
         </div>
       )}
-      {reports && <RecentReports items={recent?.reports} personal={personal} mine={mine?.total} />}
+      {reports && <RecentReports items={recent?.reports} monitor={can(account, "report.monitor")} />}
       {admin && (
         <Link href="/comptes" className="inline-flex w-fit items-center gap-2 text-sm font-medium text-primary hover:underline">
           <HugeiconsIcon icon={UserSettings01Icon} className="size-4" />
@@ -124,13 +122,13 @@ async function Dashboard() {
   );
 }
 
-function RecentReports({ items, personal, mine }: { items?: ReportSummary[]; personal: boolean; mine?: number }) {
+function RecentReports({ items, monitor }: { items?: ReportSummary[]; monitor: boolean }) {
   return (
     <section aria-labelledby="dashboard-recent" className="min-w-0 rounded-2xl border bg-card shadow-xs">
       <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 @xl:px-6">
         <h2 id="dashboard-recent" className="text-xl font-medium">Derniers signalements</h2>
         <div className="flex items-center gap-5 text-sm font-medium text-primary">
-          {personal && <Link href="/signalements?agent=mine" className="hover:underline">Mes dossiers ({count(mine)})</Link>}
+          {monitor && <Link href="/signalements/activite" className="hover:underline">Activité des agents</Link>}
           <Link href="/signalements" className="inline-flex items-center gap-1.5 hover:underline">Voir tout <HugeiconsIcon icon={ArrowRight02Icon} className="size-4" /></Link>
         </div>
       </div>

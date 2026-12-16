@@ -14,5 +14,5 @@ async function ReportContent({ params, searchParams }: PageProps<"/signalements/
   if (!account) redirect("/connexion");
   if (!can(account, "report.read")) redirect("/");
   const [{ id }, search] = await Promise.all([params, searchParams]);
-  return <ReportDetails account={account} id={id} search={search} />;
+  return <ReportDetails account={account} id={id} search={search} returnPage={search.renvois === "1" ? 0 : undefined} />;
 }
