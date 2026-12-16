@@ -2,6 +2,7 @@ import {
   Award01Icon,
   BookOpen01Icon,
   Building03Icon,
+  ChartBarLineIcon,
   ChartLineData01Icon,
   DashboardSquare01Icon,
   FileImportIcon,
@@ -31,6 +32,8 @@ export type NavItem = {
   icon: Icon;
   permission?: string;
   alternatePermission?: string;
+  additionalPermission?: string;
+  adminOnly?: boolean;
   keywords?: string;
 };
 
@@ -41,12 +44,28 @@ export type NavSection = {
 };
 
 
+const HOME: NavSection = {
+  id: "accueil",
+  label: null,
+  items: [{ href: "/", label: "Tableau de bord", icon: DashboardSquare01Icon, keywords: "accueil" }],
+};
+
+const PAYMENTS: NavSection = {
+  id: "paiements",
+  label: "Paiements",
+  items: [
+    { href: "/recompenses", label: "Récompenses", icon: Award01Icon, permission: "reward.read", alternatePermission: "payment.execute", keywords: "payer par déclarant factures validées" },
+    { href: "/paiements/bilan", label: "Bilan des paiements", icon: ChartBarLineIcon, permission: "payment.read", keywords: "montants versés reste à payer rapprochement" },
+    { href: "/paiements", label: "Suivi par dossier", icon: FolderOpenIcon, permission: "payment.read", additionalPermission: "report.read", keywords: "statut factures" },
+    { href: "/paiements/journal", label: "Journal des transactions", icon: BookOpen01Icon, permission: "payment.read", keywords: "Araka historique transferts mobile money" },
+    { href: "/etats", label: "États de paiement", icon: Invoice01Icon, permission: "payment.read", keywords: "visa autorisation mobile money" },
+    { href: "/echantillons", label: "Échantillons", icon: Target02Icon, permission: "sample.read", keywords: "contrôle récompenses payées" },
+    { href: "/regime-exception", label: "Régime d’exception", icon: LegalDocument01Icon, adminOnly: true, keywords: "validation et paiement groupés" },
+  ],
+};
+
 const SECTIONS: NavSection[] = [
-  {
-    id: "accueil",
-    label: null,
-    items: [{ href: "/", label: "Tableau de bord", icon: DashboardSquare01Icon, keywords: "accueil" }],
-  },
+  HOME,
   {
     id: "instruction",
     label: "Instruction",
@@ -69,22 +88,14 @@ const SECTIONS: NavSection[] = [
       { href: "/declarants", label: "Déclarants", icon: UserMultipleIcon, permission: "declarant.read", keywords: "situation référence" },
     ],
   },
-  {
-    id: "recompenses",
-    label: "Récompenses",
-    items: [
-      { href: "/recompenses", label: "Récompenses", icon: Award01Icon, permission: "reward.read", alternatePermission: "payment.execute", keywords: "montants numéros de paiement" },
-      { href: "/etats", label: "États de paiement", icon: Invoice01Icon, permission: "payment.read", keywords: "visa autorisation mobile money" },
-      { href: "/echantillons", label: "Échantillons", icon: Target02Icon, permission: "sample.read", keywords: "contrôle récompenses payées" },
-      { href: "/tirages", label: "Tirages", icon: Ticket01Icon, permission: "draw.read", keywords: "tickets lots tombola" },
-    ],
-  },
+  PAYMENTS,
   {
     id: "controle",
     label: "Contrôle",
     items: [
       { href: "/rapports", label: "Rapports", icon: LegalDocument01Icon, permission: "report.export", keywords: "signalements export CSV services opérationnels" },
       { href: "/indicateurs", label: "Indicateurs", icon: ChartLineData01Icon, permission: "indicator.read", keywords: "statistiques rapport semaine mois" },
+      { href: "/tirages", label: "Tirages", icon: Ticket01Icon, permission: "draw.read", keywords: "tickets lots tombola" },
       { href: "/supervision", label: "Contrôle", icon: SecurityCheckIcon, permission: "supervision.read", keywords: "supervision revoir décisions" },
       { href: "/indices", label: "Indices", icon: SearchList01Icon, permission: "abuse.read", keywords: "abus fraude suspension" },
       { href: "/regles", label: "Règles", icon: LegalDocument01Icon, permission: "setting.read", keywords: "critères montant récompense" },
@@ -108,9 +119,6 @@ const WORKSPACE_MENU: NavSection = {
     REPORTS,
     DOSSIERS,
     { href: "/rapports", label: "Rapports", icon: LegalDocument01Icon, permission: "report.export", keywords: "signalements export CSV services opérationnels" },
-    { href: "/recompenses", label: "Récompenses", icon: Award01Icon, permission: "reward.read" },
-    { href: "/paiements", label: "Paiements", icon: Invoice01Icon, permission: "payment.read" },
-    { href: "/regime-exception", label: "Régime d’exception", icon: LegalDocument01Icon, keywords: "validation et paiement groupés" },
     { href: "/declarants", label: "Déclarants", icon: UserMultipleIcon, permission: "declarant.read" },
     { href: "/contribuables", label: "Contribuables", icon: Building03Icon, permission: "taxpayer.read" },
   ],
@@ -133,8 +141,6 @@ const ADMIN_CHILDREN: Record<string, { parent: string; label: string }> = {
   "/regles": { parent: "/parametres", label: "Règles" },
   "/messages": { parent: "/parametres", label: "SMS aux déclarants" },
   "/courriers": { parent: "/parametres", label: "Courriers aux services" },
-  "/etats": { parent: "/paiements", label: "États de paiement" },
-  "/echantillons": { parent: "/paiements", label: "Échantillons" },
   "/tirages": { parent: "/recompenses", label: "Tirages" },
   "/dossiers": { parent: "/contribuables", label: "Établissements" },
   "/indicateurs": { parent: "/imports", label: "Indicateurs" },
@@ -155,13 +161,17 @@ export function navigationFor(account: Account | null): NavSection[] {
   if (!account) {
     return [];
   }
-  const sections = account.role === "ADMINISTRATOR" ? [WORKSPACE_MENU, ADMIN_MENU]
+  const sections = account.role === "ADMINISTRATOR" ? [HOME, WORKSPACE_MENU, PAYMENTS, ADMIN_MENU]
     : account.role === "AGENT" ? [{ ...WORKSPACE_MENU, items: [REPORTS, DOSSIERS] }]
     : SECTIONS;
   return sections.map((section) => ({
     ...section,
-    items: section.items.filter((item) => !item.permission || can(account, item.permission)
-      || (item.alternatePermission && can(account, item.alternatePermission))),
+    items: section.items.filter((item) => {
+      if (item.adminOnly && account.role !== "ADMINISTRATOR") return false;
+      if (item.additionalPermission && !can(account, item.additionalPermission)) return false;
+      return !item.permission || can(account, item.permission)
+        || (item.alternatePermission && can(account, item.alternatePermission));
+    }),
   })).filter((section) => section.items.length > 0);
 }
 
@@ -170,7 +180,7 @@ export function canReadReports(account: Account | null): boolean {
 }
 
 function matchesRoute(pathname: string, href: string): boolean {
-  return href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
+  return pathname === href || (href !== "/" && href !== "/paiements" && pathname.startsWith(`${href}/`));
 }
 
 export function isNavActive(pathname: string, href: string, account?: Account | null): boolean {
@@ -184,7 +194,7 @@ export function breadcrumbFor(pathname: string, account: Account | null): Breadc
   const sections = [...navigationFor(account), ...SECTIONS];
   if (account?.role === "ADMINISTRATOR") {
     const child = Object.entries(ADMIN_CHILDREN).find(([route]) => matchesRoute(pathname, route))?.[1];
-    const parent = [...WORKSPACE_MENU.items, ...ADMIN_MENU.items].find(item => item.href === child?.parent);
+    const parent = sections.flatMap(section => section.items).find(item => item.href === child?.parent);
     if (child && parent) return { section: null, page: parent.label, href: parent.href, detail: child.label };
   }
   const all = [...sections.flatMap((section) => section.items.map((item) => ({ item, section }))), { item: ACCOUNT_ITEM, section: null }];

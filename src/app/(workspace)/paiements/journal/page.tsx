@@ -88,10 +88,9 @@ async function PaymentJournal({ searchParams }: Pick<PageProps<"/paiements/journ
   const enabled = journal?.configured && journal.environment === journal.activeEnvironment;
   const canRetry = enabled && can(account, "payment.execute");
   const canCheck = enabled && can(account, "payment.check");
-  const back = can(account, "report.read") ? { href: "/paiements", label: "Paiements" } : { href: "/etats", label: "États de paiement" };
 
   return <Page>
-    <PageHeader title="Journal des transactions Araka" back={back} actions={<RefreshButton />} />
+    <PageHeader title="Journal des transactions Araka" actions={<RefreshButton />} />
     {!journal ? <Alert variant="destructive"><AlertTitle>Le journal des transactions est indisponible.</AlertTitle></Alert> : <>
       <Figures>
         <Figure compact label="Versés" value={journal.counts.paid.toLocaleString("fr-FR")} />

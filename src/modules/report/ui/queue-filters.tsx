@@ -38,12 +38,14 @@ function SearchFilter({ value }: { value?: string }) {
   );
 }
 
-function AgentFilter({ agents, value }: { agents: Assignee[]; value?: string }) {
+function AgentFilter({ agents, value, includeScopes }: { agents: Assignee[]; value?: string; includeScopes?: boolean }) {
   return (
     <Field className="min-w-0">
       <FieldLabel htmlFor="report-agent">Agent</FieldLabel>
       <NativeSelect className="w-full" id="report-agent" name="agent" defaultValue={value}>
         <NativeSelectOption value="">Tous les agents</NativeSelectOption>
+        {includeScopes && <NativeSelectOption value="mine">Mes dossiers</NativeSelectOption>}
+        {includeScopes && <NativeSelectOption value="unassigned">Non affectés</NativeSelectOption>}
         {agents.map((agent) => <NativeSelectOption key={agent.id} value={agent.id}>{agent.username}</NativeSelectOption>)}
       </NativeSelect>
     </Field>
@@ -75,7 +77,7 @@ function SignalementFilters({ filters, agents }: { filters: WorkFilters; agents:
               className="@sm:col-span-2 @3xl:col-span-1"
             />
             <SelectFilter name="sort" label="Trier par" filters={filters} />
-            <AgentFilter agents={agents} value={agent} />
+            <AgentFilter agents={agents} value={agent} includeScopes />
           </FieldGroup>
         ),
       }}

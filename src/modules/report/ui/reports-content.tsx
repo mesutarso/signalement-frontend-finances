@@ -24,23 +24,25 @@ export async function ReportsContent({ searchParams, validatedOnly = false }: {
   const params = await searchParams;
   const q = first(params.q).trim();
   const validation = validatedOnly ? "validated" : normalizeReportStatusFilter(first(params.validation));
-  const scope = validatedOnly ? first(params.scope) || "all" : "";
+  const scope = first(params.scope);
+  const agent = first(params.agent) || (!validatedOnly && (scope === "mine" || scope === "unassigned") ? scope : "");
+  const assignment = validatedOnly ? scope : agent;
   const keys = validatedOnly ? WORK_FILTER_KEYS : SIGNAL_FILTER_KEYS;
   const filters: WorkFilters = {
     ...Object.fromEntries(keys.map((key) => [key, first(params[key])])),
     q,
-    scope,
+    scope: validatedOnly ? scope || "all" : "",
+    agent,
     validation,
     origin: !validatedOnly && validation === "validated" ? "signalements" : "",
   };
-  const assignee = first(params.agent);
   const assignees = readAssignees();
   const page = readReports({
     ...filters,
     page: pageIndex(params.page),
     validation: validation || "all",
-    assigneeId: scope === "mine" ? account.id : assignee || undefined,
-    unassigned: scope === "unassigned",
+    assigneeId: assignment === "mine" ? account.id : agent || undefined,
+    unassigned: assignment === "unassigned",
   });
   const [agents, resultPage] = validatedOnly ? await Promise.all([assignees, page]) : [assignees, page];
   return (

@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { Alert, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { RefreshButton } from "@/components/refresh-button";
 import { FilterBar } from "@/components/filter-bar";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
@@ -37,13 +37,7 @@ async function Payments({ searchParams }: Pick<PageProps<"/paiements">, "searchP
 
   return (
     <Page>
-      <PageHeader title="Paiements" actions={
-        <>
-          <Button nativeButton={false} render={<Link href="/paiements/journal" />}>Journal des transactions</Button>
-          <Button variant="outline" nativeButton={false} render={<Link href="/etats" />}>États de paiement</Button>
-          {can(account, "sample.read") ? <Button variant="outline" nativeButton={false} render={<Link href="/echantillons" />}>Échantillons</Button> : null}
-        </>
-      } />
+      <PageHeader title="Suivi par dossier" description="Montant, statut du paiement et état associé à chaque dossier." actions={<RefreshButton />} />
       <div className="max-w-xl">
         <FilterBar key={status} action="/paiements" label="Filtres des paiements" clearHref={status ? "/paiements" : undefined}>
           <Field className="min-w-0">

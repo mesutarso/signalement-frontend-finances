@@ -1,200 +1,160 @@
-import { can } from "@/modules/access/model/account";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
-import { FigureRows, Figure, Figures } from "@/components/figures";
-import { Ledger } from "@/components/ledger";
-import { Page, PageHeader, PageSkeleton } from "@/components/page";
+import { HugeiconsIcon } from "@hugeicons/react";
+import {
+  ArrowRight01Icon, ArrowRight02Icon, ArrowUpRight01Icon, FolderCheckIcon, InboxIcon,
+  SearchList01Icon, UserMinus01Icon, UserSettings01Icon,
+} from "@hugeicons/core-free-icons";
+import { cn } from "cn";
+import { PageSkeleton } from "@/components/page";
 import { RefreshButton } from "@/components/refresh-button";
 import { Alert, AlertTitle } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { readJson } from "@/lib/api";
-import { roleLabel, type Account } from "@/modules/access/model/account";
-import { canReadReports } from "@/modules/access/model/navigation";
+import { can } from "@/modules/access/model/account";
 import { readAccounts } from "@/modules/access/queries/read-accounts";
 import { readCurrentAccount } from "@/modules/access/queries/read-current-account";
 import { readAvailability } from "@/modules/availability/queries/read-availability";
-import type { AvailabilityView } from "@/modules/availability/model/availability";
 import type { Indicators } from "@/modules/report/model/indicators";
-import { paymentStatusLabel, paymentStatusVariant, type PaymentItem } from "@/modules/report/model/payment";
-import { francs } from "@/modules/report/model/reward";
-import { calendarLabel, reportedAtParts, reportTitle } from "@/modules/report/model/report";
+import type { PaymentItem } from "@/modules/report/model/payment";
+import { reportedAtParts, reportTitle, type ReportSummary } from "@/modules/report/model/report";
 import { readReports } from "@/modules/report/queries/read-reports";
-import { PaymentOverviewFigures, type PaymentOverview } from "@/modules/report/ui/payment-overview";
+import { Activity } from "@/modules/report/ui/dashboard/activity";
+import { PaymentSummary, RecentStatements } from "@/modules/report/ui/dashboard/payments";
+import type { PaymentOverview } from "@/modules/report/ui/payment-overview";
 import { ValidationTag } from "@/modules/report/ui/report-marks";
 
 export default function DashboardPage() {
   return <Suspense fallback={<PageSkeleton />}><Dashboard /></Suspense>;
 }
 
-function count(value: number | undefined): string {
-  return value === undefined ? "—" : value.toLocaleString("fr-FR");
-}
-
-function ServiceState({ availability }: { availability: AvailabilityView }) {
-  return (
-    <Card size="sm">
-      <CardHeader><CardTitle>État du service</CardTitle></CardHeader>
-      <CardContent className="grid justify-items-start gap-2">
-        <Badge variant={availability.available ? "success" : "destructive"}>{availability.available ? "Disponible" : "Indisponible"}</Badge>
-        <p className="text-[13px] leading-5 text-muted-foreground">{availability.message}</p>
-      </CardContent>
-    </Card>
-  );
-}
-
-function headerDescription(account: Account): string {
-  const today = new Intl.DateTimeFormat("fr-FR", { dateStyle: "full", timeZone: "Africa/Kinshasa" }).format(new Date());
-  return `${today.charAt(0).toUpperCase()}${today.slice(1)} · ${account.username}, ${roleLabel(account.role)}`;
+function count(value?: number) {
+  return value?.toLocaleString("fr-FR") ?? "—";
 }
 
 async function Dashboard() {
   const account = await readCurrentAccount();
   if (!account) redirect("/connexion");
   if (account.role === "AGENT") redirect("/signalements");
-  if (!canReadReports(account)) {
-    if (can(account, "letter.read")) redirect("/courriers");
-    return <PaymentDashboard account={account} />;
-  }
 
+  const reports = can(account, "report.read");
+  if (!reports && can(account, "letter.read")) redirect("/courriers");
+  const personal = reports && account.role !== "AUDITOR";
   const admin = account.role === "ADMINISTRATOR";
-  const auditor = account.role === "AUDITOR";
-  const [recent, pending, unassigned, mine, accounts, availability, indicators, paymentOverview] = await Promise.all([
-    readReports().catch(() => null),
-    readReports({ validation: "doubt" }).catch(() => null),
-    readReports({ unassigned: true }).catch(() => null),
-    auditor ? Promise.resolve(null) : readReports({ assigneeId: account.id }).catch(() => null),
-    admin ? readAccounts().catch(() => null) : Promise.resolve(null),
+  const indicators = reports && can(account, "indicator.read");
+  const payments = can(account, "payment.read");
+  const rewards = can(account, "reward.read") || can(account, "payment.execute");
+  const [recent, pending, validated, unassigned, mine, accounts, availability, activity, overview, statements] = await Promise.all([
+    reports ? readReports({ validation: "all" }, 7).catch(() => null) : null,
+    reports ? readReports({ validation: "doubt" }, 1).catch(() => null) : null,
+    reports ? readReports({ validation: "validated" }, 1).catch(() => null) : null,
+    reports ? readReports({ unassigned: true }, 1).catch(() => null) : null,
+    personal ? readReports({ assigneeId: account.id }, 1).catch(() => null) : null,
+    admin ? readAccounts().catch(() => null) : null,
     readAvailability(),
-    readJson<Indicators>("/api/indicators").catch(() => null),
-    can(account, "payment.read") ? readJson<PaymentOverview>("/api/payment-transfers/overview").catch(() => null) : null,
+    indicators ? readJson<Indicators>("/api/indicators").catch(() => null) : null,
+    payments ? readJson<PaymentOverview>("/api/payment-transfers/overview").catch(() => null) : null,
+    payments && !reports ? readJson<{ items: PaymentItem[] }>("/api/payment-statements?page=0").catch(() => null) : null,
   ]);
-  const unavailable = !recent || !pending || !unassigned || (admin && !accounts);
-  const week = indicators?.week;
+
+  const missing = (reports && (!recent || !pending || !validated || !unassigned)) || (personal && !mine)
+    || (admin && !accounts) || (indicators && !activity) || (payments && (!overview || (!reports && !statements)));
+  const date = new Intl.DateTimeFormat("fr-FR", {
+    dateStyle: "full", timeStyle: "short", timeZone: "Africa/Kinshasa",
+  }).format(new Date());
+  const metrics = [
+    { label: "Signalements", total: recent?.total, href: "/signalements", icon: InboxIcon, color: "bg-accent text-primary" },
+    { label: "À vérifier", total: pending?.total, href: "/signalements?validation=doubt", icon: SearchList01Icon, color: "bg-warning-soft text-warning" },
+    { label: "Dossiers validés", total: validated?.total, href: "/dossiers-valides", icon: FolderCheckIcon, color: "bg-success-soft text-success" },
+    { label: "Non affectés", total: unassigned?.total, href: "/signalements?agent=unassigned", icon: UserMinus01Icon, color: "bg-muted text-muted-foreground" },
+  ];
 
   return (
-    <Page>
-      <PageHeader title="Tableau de bord" description={headerDescription(account)} actions={<RefreshButton />} />
-      {unavailable ? <Alert variant="destructive"><AlertTitle>Certaines données ne sont pas disponibles. Actualisez la page.</AlertTitle></Alert> : null}
+    <div data-dashboard className="@container grid min-w-0 gap-5">
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <div className="grid gap-1">
+          <h1 className="text-3xl leading-tight font-medium tracking-tight @xl:text-4xl">Tableau de bord</h1>
+          <p className="text-sm text-muted-foreground first-letter:uppercase">{date} · Kinshasa</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-4">
+          <span title={availability.message} className={cn("inline-flex items-center gap-2 text-[13px]", availability.available ? "text-success" : "text-destructive")}>
+            <span className="size-2 rounded-full bg-current" />
+            {availability.available ? "Service disponible" : "Service indisponible"}
+          </span>
+          <RefreshButton />
+        </div>
+      </header>
 
-      <Figures columns={3}>
-        <Figure label="À vérifier" value={count(pending?.total)} href="/signalements?scope=all&validation=doubt" />
-        <Figure label="Non affectés" value={count(unassigned?.total)} href="/signalements?scope=unassigned" />
-        {auditor
-          ? <Figure label="Enregistrés" value={count(recent?.total)} href="/signalements?scope=all" />
-          : <Figure label="Mes dossiers" value={count(mine?.total)} href="/signalements?scope=mine" />}
-      </Figures>
-      {paymentOverview ? <PaymentOverviewFigures totals={paymentOverview.totals} compact /> : null}
+      {missing && <Alert variant="destructive"><AlertTitle>Certaines données sont indisponibles. Actualisez la page.</AlertTitle></Alert>}
 
-      <div className="grid items-start gap-x-16 gap-y-10 lg:grid-cols-[minmax(0,1fr)_19rem]">
-        <section aria-labelledby="derniers" className="grid min-w-0 gap-4">
-          <div className="flex items-center justify-between gap-4">
-            <h2 id="derniers" className="text-[1.3125rem] leading-tight font-medium tracking-[-0.01em]">Derniers signalements</h2>
-            <Button variant="outline" size="sm" nativeButton={false} render={<Link href="/signalements?scope=all" />}>Voir tout</Button>
-          </div>
-          {recent?.reports.length ? (
-            <Ledger>
-              {recent.reports.slice(0, 7).map((report) => {
-                const { date } = reportedAtParts(report.reportedAt);
-                const title = reportTitle(report.title, report.identifier);
-                return (
-                  <li key={report.id} className="relative flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b py-3.5 hover:bg-muted/60 focus-within:bg-muted/60">
-                    <span className="min-w-0 flex-1 basis-40 text-sm font-medium break-words">{title}</span>
-                    <ValidationTag state={report.validationState} assignmentState={report.state} />
-                    <span className="w-[6.75rem] text-right text-[13px] text-muted-foreground tabular-nums max-sm:hidden">{date}</span>
-                    <Button variant="outline" size="sm" className="after:absolute after:inset-0 active:translate-none" nativeButton={false} render={<Link href={`/signalements/${report.id}`} />}>
-                      Voir plus<span className="sr-only"> — {title}</span>
-                    </Button>
-                  </li>
-                );
-              })}
-            </Ledger>
-          ) : <p className="border-y border-t-foreground py-10 text-sm text-muted-foreground">{recent ? "Aucun signalement enregistré." : "Signalements indisponibles."}</p>}
-        </section>
+      {reports && (
+        <nav aria-label="Suivi des signalements" className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl border bg-border shadow-xs @2xl:grid-cols-4">
+          {metrics.map(({ label, total, href, icon, color }) => (
+            <Link key={href} href={href} className="group relative flex items-center gap-2 bg-card px-3 py-4 transition-colors hover:bg-accent focus-visible:-outline-offset-2 @3xl:gap-3 @3xl:px-4 @4xl:px-6 @4xl:py-5">
+              <span className={cn("hidden size-8 shrink-0 place-items-center rounded-xl @min-[22rem]:grid @3xl:size-9 @4xl:size-11", color)}>
+                <HugeiconsIcon icon={icon} className="size-5 @4xl:size-6" strokeWidth={1.7} />
+              </span>
+              <span className="grid gap-1">
+                <span className="text-sm text-muted-foreground group-hover:text-primary">{label}</span>
+                <strong className="text-2xl leading-none font-medium tracking-tight tabular-nums @2xl:text-3xl">{count(total)}</strong>
+              </span>
+              <HugeiconsIcon icon={ArrowUpRight01Icon} className="absolute top-3 right-3 hidden size-4 @4xl:block text-primary opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100" />
+            </Link>
+          ))}
+        </nav>
+      )}
 
-        <aside className="grid content-start gap-8">
-          <Card>
-            <CardHeader>
-              <CardTitle>Cette semaine</CardTitle>
-              {week?.from && week.to ? <CardDescription>Du {calendarLabel(week.from)} au {calendarLabel(week.to)}</CardDescription> : null}
-            </CardHeader>
-            <CardContent className="grid gap-3">
-              {week ? (
-                <FigureRows
-                  rows={[
-                    ["Reçus", count(week.received)],
-                    ["Traités", count(week.treated)],
-                    ["Constats", count(week.findings)],
-                    ["Dossiers transmis", count(week.transmissions)],
-                    ["Montant payé", `${count(week.paidAmount)} FC`],
-                  ]}
-                />
-              ) : <p className="text-sm text-muted-foreground">Indicateurs indisponibles.</p>}
-              <Button variant="outline" size="sm" className="w-fit" nativeButton={false} render={<Link href="/indicateurs" />}>Tous les indicateurs</Button>
-            </CardContent>
-          </Card>
-          {admin ? (
-            <Card size="sm">
-              <CardHeader><CardTitle>Comptes utilisateurs</CardTitle></CardHeader>
-              <CardContent className="flex flex-wrap items-center justify-between gap-4">
-                <p className="text-[1.75rem] leading-none font-medium tabular-nums">{count(accounts?.total)}</p>
-                <Button variant="outline" size="sm" nativeButton={false} render={<Link href="/comptes" />}>Gérer les comptes</Button>
-              </CardContent>
-            </Card>
-          ) : null}
-          <ServiceState availability={availability} />
-        </aside>
-      </div>
-    </Page>
+      {(payments || indicators) && (
+        <div className={cn("grid min-w-0 gap-5", payments && (indicators || !reports) && "@min-[49rem]:grid-cols-[1.1fr_1fr]")}>
+          {payments && <PaymentSummary overview={overview} rewards={rewards} />}
+          {activity && <Activity week={activity.week} month={activity.month} />}
+          {indicators && !activity && <p className="rounded-2xl border bg-card p-5 text-sm text-muted-foreground">Indicateurs indisponibles.</p>}
+          {payments && !reports && <RecentStatements role={account.role} items={statements?.items} />}
+        </div>
+      )}
+      {reports && <RecentReports items={recent?.reports} personal={personal} mine={mine?.total} />}
+      {admin && (
+        <Link href="/comptes" className="inline-flex w-fit items-center gap-2 text-sm font-medium text-primary hover:underline">
+          <HugeiconsIcon icon={UserSettings01Icon} className="size-4" />
+          Comptes utilisateurs ({count(accounts?.total)})
+          <HugeiconsIcon icon={ArrowRight02Icon} className="size-4" />
+        </Link>
+      )}
+    </div>
   );
 }
 
-const AWAITING: Partial<Record<Account["role"], { status: string; label: string }>> = {
-  CELLULE: { status: "controlled", label: "À viser" },
-  CABINET: { status: "visaed", label: "À autoriser" },
-  PAYMASTER: { status: "authorized", label: "À payer" },
-};
-
-async function PaymentDashboard({ account }: { account: Account }) {
-  const [statements, availability, paymentOverview] = await Promise.all([
-    readJson<{ items: PaymentItem[]; total: number }>("/api/payment-statements?page=0").catch(() => null),
-    readAvailability(),
-    can(account, "payment.read") ? readJson<PaymentOverview>("/api/payment-transfers/overview").catch(() => null) : null,
-  ]);
-  const awaiting = AWAITING[account.role];
-
+function RecentReports({ items, personal, mine }: { items?: ReportSummary[]; personal: boolean; mine?: number }) {
   return (
-    <Page>
-      <PageHeader title="Tableau de bord" description={headerDescription(account)} actions={<RefreshButton />} />
-      {paymentOverview ? <PaymentOverviewFigures totals={paymentOverview.totals} compact /> : null}
-      {!statements ? <Alert variant="destructive"><AlertTitle>Les états de paiement sont indisponibles. Actualisez la page.</AlertTitle></Alert> : null}
-      <div className="grid items-start gap-x-16 gap-y-10 lg:grid-cols-[minmax(0,1fr)_19rem]">
-        <section aria-labelledby="etats-recents" className="grid min-w-0 gap-4">
-          <div className="flex items-center justify-between gap-4">
-            <h2 id="etats-recents" className="text-[1.3125rem] leading-tight font-medium tracking-[-0.01em]">États de paiement</h2>
-            <Button variant="outline" size="sm" nativeButton={false} render={<Link href="/etats" />}>Voir tout</Button>
-          </div>
-          {statements?.items.length ? (
-            <Ledger>
-              {statements.items.slice(0, 8).map((statement) => (
-                <li key={statement.id} className="relative flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b py-3.5 hover:bg-muted/60 focus-within:bg-muted/60">
-                  <span className="ref flex-1 font-medium">{statement.reference}</span>
-                  {awaiting?.status === statement.status ? <Badge variant="warning">{awaiting.label}</Badge> : <Badge variant={paymentStatusVariant(statement.status)}>{paymentStatusLabel(statement.status)}</Badge>}
-                  <span className="w-28 text-right text-sm font-medium tabular-nums">{francs(statement.total)}</span>
-                  <Button variant="outline" size="sm" className="after:absolute after:inset-0 active:translate-none" nativeButton={false} render={<Link href={`/etats/${statement.id}`} />}>
-                    Ouvrir l’état<span className="sr-only"> {statement.reference}</span>
-                  </Button>
-                </li>
-              ))}
-            </Ledger>
-          ) : statements ? <p className="border-y border-t-foreground py-10 text-sm text-muted-foreground">Aucun état de paiement.</p> : null}
-        </section>
-        <aside className="grid content-start gap-8">
-          <ServiceState availability={availability} />
-        </aside>
+    <section aria-labelledby="dashboard-recent" className="min-w-0 rounded-2xl border bg-card shadow-xs">
+      <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 @xl:px-6">
+        <h2 id="dashboard-recent" className="text-xl font-medium">Derniers signalements</h2>
+        <div className="flex items-center gap-5 text-sm font-medium text-primary">
+          {personal && <Link href="/signalements?agent=mine" className="hover:underline">Mes dossiers ({count(mine)})</Link>}
+          <Link href="/signalements" className="inline-flex items-center gap-1.5 hover:underline">Voir tout <HugeiconsIcon icon={ArrowRight02Icon} className="size-4" /></Link>
+        </div>
       </div>
-    </Page>
+      {items?.length ? (
+        <ul className="divide-y border-t">
+          {items.map(report => {
+            const { date, time } = reportedAtParts(report.reportedAt);
+            const title = report.work?.sellerName || reportTitle(report.title, report.identifier);
+            return (
+              <li key={report.id}>
+                <Link href={`/signalements/${report.id}`} className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3 px-5 py-3 text-sm hover:bg-muted focus-visible:-outline-offset-2 @xl:grid-cols-[minmax(0,1fr)_7rem_12rem_auto] @xl:px-6">
+                  <span className="min-w-0">
+                    <span className="block truncate font-medium">{title}</span>
+                    <span className="text-xs text-muted-foreground @xl:hidden">{date} · {time}</span>
+                  </span>
+                  <ValidationTag state={report.validationState} assignmentState={report.state} />
+                  <time dateTime={report.reportedAt} className="hidden text-right text-[13px] text-muted-foreground tabular-nums @xl:block">{date} · {time}</time>
+                  <HugeiconsIcon icon={ArrowRight01Icon} className="size-4 text-muted-foreground" />
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      ) : <p className="border-t p-5 text-sm text-muted-foreground">{items ? "Aucun signalement enregistré." : "Signalements indisponibles."}</p>}
+    </section>
   );
 }
