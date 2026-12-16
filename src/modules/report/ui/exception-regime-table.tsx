@@ -24,7 +24,7 @@ const validationLabels: Record<string, string> = {
 };
 const paymentLabels: Record<string, string> = {
   unvalidated: "En attente de validation", reward: "Récompense indisponible", duplicate: "Doublon à traiter",
-  "standard-statement": "Dans un état de paiement", identity: "Identité à vérifier", suspended: "Bénéficiaire suspendu",
+  "standard-statement": "Dans un état de paiement", identity: "Compte à rattacher pour le lot exceptionnel", suspended: "Bénéficiaire suspendu",
   phone: "Numéro à vérifier", "legacy-reward": "Ancien régime à vérifier", amount: "Montant hors limite", "test-wallet": "Numéro hors mode test",
   ready: "À payer", queued: "En file d’envoi", submitting: "En cours", pending: "En cours",
   unknown: "À confirmer", paid: "Payé", "test-paid": "Test réussi", failed: "Échec Araka", blocked: "Envoi bloqué",

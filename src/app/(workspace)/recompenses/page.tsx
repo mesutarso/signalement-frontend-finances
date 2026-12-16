@@ -77,7 +77,7 @@ async function Rewards({ searchParams }: Pick<PageProps<"/recompenses">, "search
           </div>
           <RewardsTable key={`${account.id}:${rewards.environment}`} groups={rewards.items} environment={rewards.environment}
             configured={rewards.paymentConfigured} canPay={canPay} canReturn={canPay || can(account, "reward.approve")}
-            canVerify={can(account, "beneficiary.verify")} context={context} />
+            context={context} />
           {!rewards.items.length && <LedgerEmpty>Aucune facture validée en attente de paiement.</LedgerEmpty>}
           <TablePagination page={rewards.page} size={rewards.size} total={rewards.total} label="Pagination des déclarants" />
         </div>
