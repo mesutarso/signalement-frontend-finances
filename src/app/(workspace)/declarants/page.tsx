@@ -55,7 +55,8 @@ const STATUS: Record<string, string> = {
 const DECLARANT_SORTS = {
   reports: "Nombre de signalements",
   rewards: "Récompenses validées",
-  paid: "Déjà payé",
+  paid: "Déjà payé ↓ décroissant",
+  "paid-asc": "Déjà payé ↑ croissant",
   outstanding: "Reste à payer",
 } as const;
 
@@ -191,7 +192,7 @@ function DeclarantTable({ overview, sort }: { overview: ListPage<DeclarantOvervi
 
   return (
     <div className="grid gap-4">
-      <nav aria-label="Trier les déclarants du plus grand au plus petit" className="flex flex-wrap gap-2">
+      <nav aria-label="Tri des déclarants" className="flex flex-wrap gap-2">
         {Object.entries(DECLARANT_SORTS).map(([key, label]) => (
           <Button key={key} size="sm" variant={sort === key ? "default" : "outline"} nativeButton={false}
             render={<Link href={key === "reports" ? "/declarants" : `/declarants?sort=${key}`}
@@ -202,7 +203,7 @@ function DeclarantTable({ overview, sort }: { overview: ListPage<DeclarantOvervi
         <TableHeader><TableRow>
           <TableHead>Déclarant</TableHead><TableHead>Total</TableHead><TableHead>Validés</TableHead>
           <TableHead className="text-right" aria-sort={sort === "rewards" ? "descending" : undefined}>Récompenses validées (FC)</TableHead>
-          <TableHead className="text-right" aria-sort={sort === "paid" ? "descending" : undefined}>Déjà payé (FC)</TableHead>
+          <TableHead className="text-right" aria-sort={sort === "paid" ? "descending" : sort === "paid-asc" ? "ascending" : undefined}>Déjà payé (FC)</TableHead>
           <TableHead className="text-right" aria-sort={sort === "outstanding" ? "descending" : undefined}>Reste à payer (FC)</TableHead>
           <TableHead>Rejetés</TableHead><TableHead>Doublons</TableHead><TableHead>En cours</TableHead>
         </TableRow></TableHeader>
