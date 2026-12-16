@@ -213,6 +213,6 @@ export function breadcrumbFor(pathname: string, account: Account | null): Breadc
     section: match.section?.label ?? null,
     page: match.item.label,
     href: match.item.href,
-    detail: nested ? DETAIL_LABELS[match.item.href] ?? null : null,
+    detail: pathname === "/signalements/activite" ? "Activité des agents" : nested ? DETAIL_LABELS[match.item.href] ?? null : null,
   };
 }

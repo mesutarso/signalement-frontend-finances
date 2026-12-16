@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { LedgerEmpty } from "@/components/ledger";
@@ -6,7 +5,6 @@ import { Page, PageHeader, PageSkeleton } from "@/components/page";
 import { RefreshButton } from "@/components/refresh-button";
 import { TablePagination } from "@/components/table-pagination";
 import { Alert, AlertTitle } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { readJson } from "@/lib/api";
 import { can } from "@/modules/access/model/account";
@@ -14,6 +12,8 @@ import { readCurrentAccount } from "@/modules/access/queries/read-current-accoun
 import { pageIndex, type ListPage } from "@/modules/report/model/administration";
 import { formatDeclarantName } from "@/modules/report/model/report";
 import { ReportDetails } from "@/modules/report/ui/report-details";
+import { reviewSessions } from "@/modules/report/queries/review-queue";
+import { ReviewRow, StartReview } from "@/modules/report/ui/review-queue";
 import { ReportSheet } from "@/modules/report/ui/report-sheet";
 
 type ReturnedInvoice = {
@@ -47,10 +47,11 @@ async function Returns({ searchParams }: Pick<PageProps<"/paiements/renvois">, "
     redirect(`${path}?page=${last}${result ? `&result=${result}` : ""}`);
   }
   const context = `${path}?page=${page}`;
+  const sessions = await reviewSessions(list?.items.map(item => item.reportId) ?? []);
   const selected = list?.items.find(item => item.reportId === params.dossier);
   return (
     <Page className="max-w-7xl gap-6 md:gap-8">
-      <PageHeader title="Factures renvoyées" actions={<RefreshButton />}
+      <PageHeader title="Factures renvoyées" actions={<><RefreshButton />{list && list.total > 0 && <StartReview returned />}</>}
         description="Examinez le motif du renvoi et la facture. Une facture revalidée revient dans les récompenses à payer." />
       {!list ? (
         <Alert variant="destructive"><AlertTitle>Les renvois sont indisponibles. Actualisez la page.</AlertTitle></Alert>
@@ -71,7 +72,7 @@ async function Returns({ searchParams }: Pick<PageProps<"/paiements/renvois">, "
                   <TableHead className="w-[29%]">Facture et signalement</TableHead>
                   <TableHead>Motif du renvoi</TableHead>
                   <TableHead className="w-40">Date et auteur</TableHead>
-                  <TableHead className="w-32 text-right">Action</TableHead>
+                  <TableHead className="w-52 text-right">Traitement</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody className="max-md:block">
@@ -92,10 +93,8 @@ async function Returns({ searchParams }: Pick<PageProps<"/paiements/renvois">, "
                       <time className="tabular-nums" dateTime={item.returnedAt}>{date.format(new Date(item.returnedAt))}</time>
                       <p className="text-xs wrap-anywhere text-muted-foreground">{item.returnedBy ?? "Compte indisponible"}</p>
                     </TableCell>
-                    <TableCell className="text-right max-md:self-center">
-                      <Button size="sm" nativeButton={false} render={
-                        <Link href={`${context}&dossier=${item.reportId}`} scroll={false} aria-haspopup="dialog" id={`review-${item.reportId}`} />
-                      }>Réexaminer</Button>
+                    <TableCell className="text-right max-md:self-center max-sm:col-span-2">
+                      <ReviewRow id={item.reportId} returned href={`${context}&dossier=${item.reportId}`} session={sessions.get(item.reportId)} />
                     </TableCell>
                   </TableRow>
                 ))}

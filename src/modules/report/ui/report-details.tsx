@@ -6,7 +6,8 @@ import { DOSSIER_PAYMENT_STATUSES, pageIndex, type ListPage, type Correction, ty
 import { francs } from "@/modules/report/model/reward";
 import { can, type Account } from "@/modules/access/model/account";
 import { notFound } from "next/navigation";
-import { readAssignees } from "@/modules/report/queries/read-assignees";
+import { ReviewBar, StartReview } from "@/modules/report/ui/review-queue";
+import { reviewSessions } from "@/modules/report/queries/review-queue";
 import { listHref } from "@/modules/report/model/work-filters";
 import { readReport } from "@/modules/report/queries/read-report";
 import { readJson, readMissingJson } from "@/lib/api";
@@ -28,21 +29,22 @@ export async function ReportDetails({
     if (inPanel) return <Alert variant="destructive"><AlertTitle>Ce signalement est indisponible.</AlertTitle></Alert>;
     notFound();
   }
-  const canAssign = can(account, "report.assign");
-  const alreadyValidated = report.validationState === "validated" || report.historicalDecision === "confirm";
-  const canAnalyze = can(account, "report.analyze");
   const legacy = report.validationState === "legacy";
   const isAdmin = account.role === "ADMINISTRATOR";
   const showPayments = isAdmin && can(account, "payment.read");
-  const [assignees, assessment, corrections, reexaminations, payments] = await Promise.all([
-    canAssign && !alreadyValidated ? readAssignees() : Promise.resolve([]),
+  const reviewer = can(account, "report.review");
+  const [sessions, assessment, corrections, reexaminations, payments] = await Promise.all([
+    reviewSessions(reviewer && report.validationState === "doubt" ? [id] : []),
     legacy ? Promise.resolve(null) : readMissingJson<AssessmentView>(`/api/reports/${id}/assessment`),
     isAdmin ? readJson<ListPage<Correction>>(`/api/corrections?reportId=${id}&page=${pageIndex(search.corrections)}`).catch(() => null) : null,
     isAdmin ? readJson<ListPage<Reexamination>>(`/api/reexaminations?reportId=${id}&page=${pageIndex(search.reexamens)}`).catch(() => null) : null,
     showPayments ? readJson<ListPage<DossierPayment>>(`/api/dossier-payments?reportId=${id}`).catch(() => null) : null,
   ]);
   const validationState = assessment?.assessment.state ?? report.validationState;
-  const canReview = can(account, "report.review") && (account.role !== "AGENT" || validationState === "doubt");
+  const session = sessions.get(id);
+  const available = validationState !== "doubt" || session?.mine === true;
+  const canAnalyze = available && can(account, "report.analyze");
+  const canReview = reviewer && available && (account.role !== "AGENT" || validationState === "doubt");
   const canDecide = canReview && validationState === "doubt";
   const canModifyDecision = returnPage === undefined && isAdmin && canReview && ["validated", "rejected"].includes(validationState);
   const validated = validationState === "validated" || report.historicalDecision === "confirm";
@@ -64,15 +66,16 @@ export async function ReportDetails({
     canAnalyze={canAnalyze}
     canRecoverPhotos={report.needsPhotoRecovery && canAnalyze && (report.validationState === "doubt"
       || (can(account, "import.run") && ["validated", "rejected", "legacy"].includes(report.validationState)))}
-    canAssign={canAssign}
+    reviewBar={reviewer && validationState === "doubt" && assessment?.assessment.jobState === "done"
+      ? <ReviewBar id={id} session={session} admin={isAdmin} returned={returnPage !== undefined} />
+      : reviewer && decided && !inPanel ? <div className="flex justify-end"><StartReview returned={returnPage !== undefined} /></div> : null}
     canReview={canReview}
     canDecide={canDecide}
     canModifyDecision={canModifyDecision}
     returnPage={returnPage}
-    assignees={assignees}
     assessment={assessment}
     followUp={followUp}
     followUpOpen={Boolean(search.corrections || search.reexamens)}
-    backHref={inPanel ? null : listHref(rawList)}
+    backHref={inPanel ? null : returnPage !== undefined ? "/paiements/renvois" : listHref(rawList)}
   />;
 }

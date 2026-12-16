@@ -20,7 +20,7 @@ const tabClassName = "shrink-0 border-b-2 border-transparent px-3 py-3 text-sm f
 
 export function ReportWorkspace({
   header,
-  assignment,
+  reviewBar,
   reviewAction,
   reportId,
   photos,
@@ -35,7 +35,7 @@ export function ReportWorkspace({
   showAdministration,
 }: {
   header: Omit<ComponentProps<typeof PageHeader>, "actions">;
-  assignment: ReactNode;
+  reviewBar: ReactNode;
   reviewAction: { label: string; target: string } | null;
   reportId: string;
   photos: ReportPhoto[];
@@ -64,12 +64,8 @@ export function ReportWorkspace({
 
   return (
     <>
-      <PageHeader {...header} actions={reviewAction || assignment ? (
-        <>
-          {reviewAction ? <Button type="button" onClick={openAnalysis}>{reviewAction.label}</Button> : null}
-          {assignment}
-        </>
-      ) : null} />
+      <PageHeader {...header} actions={reviewAction ? <Button type="button" onClick={openAnalysis}>{reviewAction.label}</Button> : undefined} />
+      {reviewBar}
       <div className="grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(0,35fr)_minmax(0,65fr)]">
         <section aria-labelledby="report-attachments" className="grid min-w-0 content-start gap-3 rounded-lg border bg-card p-4 sm:p-5 xl:sticky xl:top-20">
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
