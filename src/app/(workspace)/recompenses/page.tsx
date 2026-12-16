@@ -49,12 +49,13 @@ async function Rewards({ searchParams }: Pick<PageProps<"/recompenses">, "search
   const params = await searchParams;
   const number = Number(params.page ?? 0);
   const page = Number.isSafeInteger(number) && number >= 0 ? number : 0;
+  const sort = params.sort === "amount-desc" || params.sort === "amount-asc" ? params.sort : "recent";
   const canRead = can(account, "reward.read");
   const canPay = can(account, "payment.execute");
   if (!canRead && !canPay) redirect("/");
   const canReview = can(account, "reward.approve");
   const canReadStatements = can(account, "payment.read");
-  const rewards = await readJson<RewardPage>(`/api/rewards?page=${page}`).catch(() => null);
+  const rewards = await readJson<RewardPage>(`/api/rewards?page=${page}&sort=${sort}`).catch(() => null);
   return (
     <Page className="max-w-7xl">
       <PageHeader title="Récompenses" actions={
@@ -69,11 +70,21 @@ async function Rewards({ searchParams }: Pick<PageProps<"/recompenses">, "search
       ) : null}
       {!rewards ? <Alert variant="destructive"><AlertTitle>Les récompenses sont indisponibles. Actualisez la page.</AlertTitle></Alert> : (
         <div className="grid gap-5">
-          {rewards.items.length === 0
-            ? <LedgerEmpty>{canRead ? "Aucune récompense sur cette page." : "Aucune récompense dans un état autorisé sur cette page."}</LedgerEmpty>
-            : <RewardsTable key={rewards.page} rewards={rewards.items} environment={rewards.environment}
-                configured={rewards.paymentConfigured} canPay={canPay} canCheck={can(account, "payment.check")}
-                canReview={canReview} canReadReports={can(account, "report.read")} canReadStatements={canReadStatements} />}
+          <nav aria-label="Tri des récompenses" className="flex flex-wrap gap-2">
+            {([
+              ["recent", "Les plus récentes"],
+              ["amount-desc", "Montant décroissant"],
+              ["amount-asc", "Montant croissant"],
+            ] as const).map(([value, label]) => (
+              <Button key={value} size="sm" variant={sort === value ? "default" : "outline"} nativeButton={false}
+                render={<Link href={value === "recent" ? "/recompenses" : `/recompenses?sort=${value}`}
+                  aria-current={sort === value ? "page" : undefined} />}>{label}</Button>
+            ))}
+          </nav>
+          <RewardsTable key={`${account.id}:${rewards.environment}`} rewards={rewards.items} environment={rewards.environment}
+            configured={rewards.paymentConfigured} canPay={canPay} canCheck={can(account, "payment.check")}
+            canReview={canReview} canReadReports={can(account, "report.read")} canReadStatements={canReadStatements} />
+          {rewards.items.length === 0 ? <LedgerEmpty>Aucune récompense à afficher.</LedgerEmpty> : null}
           <TablePagination page={rewards.page} size={rewards.size} total={rewards.total} label="Pagination des récompenses" />
         </div>
       )}

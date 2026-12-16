@@ -10,6 +10,7 @@ const UUID = /^[a-f\d]{8}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{12}$/i;
 type Feedback = { message: string; terminal?: boolean; requestId?: string } | null;
 
 function refreshPaymentViews(statementId?: string) {
+  revalidatePath("/");
   revalidatePath("/etats");
   revalidatePath("/paiements");
   revalidatePath("/paiements/journal");
@@ -24,28 +25,22 @@ type RewardOrder = {
   operator: string;
 };
 
-export async function payReward(rewardId: string, order: RewardOrder): Promise<{ state: string; message: string }> {
+export async function payRewards(requestId: string, orders: { rewardId: string; order: RewardOrder }[]) {
   if (!can(await readCurrentAccount(), "payment.execute")) {
-    return { state: "rejected", message: "Cette action n’est pas autorisée." };
+    return { ok: false as const, message: "Cette action n’est pas autorisée." };
   }
-  if (!order || !UUID.test(rewardId) || !UUID.test(order.lineId)
-      || (order.previousTransferId !== null && !UUID.test(order.previousTransferId))
-      || !["production", "sandbox"].includes(order.environment)
-      || !TRANSFER_OPERATORS.some(([operator]) => operator === order.operator)) {
-    return { state: "rejected", message: "Vérifiez le numéro de ligne et l’opérateur." };
+  if (!UUID.test(requestId) || !Array.isArray(orders) || !orders.length || orders.length > 500 || orders.some(item =>
+    !item?.order || !UUID.test(item.rewardId) || !UUID.test(item.order.lineId)
+    || (item.order.previousTransferId !== null && !UUID.test(item.order.previousTransferId))
+    || !["production", "sandbox"].includes(item.order.environment)
+    || !TRANSFER_OPERATORS.some(([operator]) => operator === item.order.operator))) {
+    return { ok: false as const, message: "Vérifiez les lignes et les opérateurs." };
   }
-  const uncertain = { state: "unknown", message: "Résultat à confirmer. Consultez le statut du versement." };
-  try {
-    const response = await writeJson<PaymentTransfer>(`/api/rewards/${rewardId}/transfers`, "POST", order);
-    if (!response.ok) return response.status >= 500 ? uncertain : { state: "rejected", message: response.message };
-    if (response.body) {
-      refreshPaymentViews();
-      return { state: response.body.state, message: transferLabel(response.body) };
-    }
-  } catch {
-    return uncertain;
-  }
-  return uncertain;
+  const response = await writeJson<PaymentTransfer[]>("/api/rewards/transfers", "POST", { requestId, orders });
+  if (!response.ok && response.status < 500) return { ok: false as const, message: response.message };
+  if (!response.ok || response.body?.length !== orders.length) throw new Error("payment-unconfirmed");
+  refreshPaymentViews();
+  return { ok: true as const, results: response.body.map(t => ({ state: t.state, message: transferLabel(t) })) };
 }
 
 export async function transferPayment(_current: Feedback, data: FormData): Promise<Feedback> {
@@ -96,5 +91,23 @@ export async function retryFailedTransfer(_current: string | null, data: FormDat
   } catch {
     refreshPaymentViews(statementId);
     return "Résultat à confirmer. Consultez le journal avant de relancer.";
+  }
+}
+
+export async function configureLimits(_: string | null, data: FormData): Promise<string> {
+  if ((await readCurrentAccount())?.role !== "ADMINISTRATOR") return "Cette action est réservée à l’administrateur.";
+  const daily = Number(data.get("daily"));
+  const batch = Number(data.get("batch"));
+  const revision = Number(data.get("revision"));
+  if (![daily, batch, revision].every(Number.isSafeInteger) || batch < 1 || daily < batch || revision < 0) {
+    return "Saisissez des montants entiers positifs. Un lot doit tenir dans le plafond du jour.";
+  }
+  try {
+    const response = await writeJson("/api/payment-transfers/limits", "POST", { daily, batch, revision });
+    if (!response.ok) return response.message;
+    revalidatePath("/paiements/journal");
+    return "Plafonds enregistrés.";
+  } catch {
+    return "Enregistrement à vérifier. Actualisez le journal.";
   }
 }

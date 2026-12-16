@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { can } from "@/modules/access/model/account";
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
@@ -87,6 +88,8 @@ async function Statement({ params }: Pick<PageProps<"/etats/[id]">, "params">) {
                   {service?.environment === "sandbox" && !isSandboxWallet(line.phone) ? <Badge variant="outline">Paiement réel désactivé</Badge> : null}
                   <p>Numéro de paiement : <span className="tabular-nums">{line.phone}</span></p>
                   {service?.transfers.find(t => t.lineId === line.id) ? <TransferDetails transfer={service.transfers.find(t => t.lineId === line.id)!} canCheck={can(account, "payment.check")} statementId={id} /> : null}
+                  <Link href={`/paiements/journal?environment=${service?.environment ?? "production"}&historique=${line.primeId}#historique`}
+                    className="text-sm text-primary hover:underline">Historique du paiement</Link>
                   {line.attempts.map((attempt) => (
                     <p key={attempt.id} className="text-muted-foreground">{paymentOperatorLabel(attempt.operator)} · {paymentAttemptLabel(attempt.result)} le {reportedAtLabel(attempt.recordedAt)}.{attempt.reference ? ` Référence ${attempt.reference}.` : ""}{attempt.reason ? ` ${attempt.reason}` : ""}</p>
                   ))}

@@ -10,7 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { payReward } from "@/modules/report/actions/transfer-payment";
+import { payRewards } from "@/modules/report/actions/transfer-payment";
 import { reportedAtLabel } from "@/modules/report/model/report";
 import { francs, rewardPaymentStatus, rewardStatusLabel, rewardStatusVariant, type Reward } from "@/modules/report/model/reward";
 import { sandboxTransferOperator, TRANSFER_OPERATORS, type TransferEnvironment } from "@/modules/report/model/transfer";
@@ -18,7 +18,9 @@ import { ReviewRewardForm } from "./review-reward-form";
 import { TransferCheckForm } from "./transfer-forms";
 
 type PayableReward = Reward & { phone: string; payment: NonNullable<Reward["payment"]> & { lineId: string } };
-type Outcome = Awaited<ReturnType<typeof payReward>>;
+const MAX_SELECTION = 500;
+
+type Outcome = { state: string; message: string };
 
 function payable(reward: Reward, environment: TransferEnvironment): reward is PayableReward {
   return Boolean(reward.phone && reward.payment?.lineId
@@ -36,21 +38,30 @@ export function RewardsTable({ rewards, environment, configured, canPay, canChec
   canReadReports: boolean;
   canReadStatements: boolean;
 }) {
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const [selection, setSelection] = useState<Map<string, PayableReward>>(() => new Map());
   const [targets, setTargets] = useState<PayableReward[] | null>(null);
   const [running, setRunning] = useState(false);
   const eligible = canPay && configured
     ? rewards.filter((reward): reward is PayableReward => payable(reward, environment)) : [];
   const eligibleById = new Map(eligible.map((reward) => [reward.id, reward]));
-  const selected = eligible.filter((reward) => selectedIds.has(reward.id));
-  const allSelected = eligible.length > 0 && selected.length === eligible.length;
+  const currentPageIds = new Set(rewards.map(reward => reward.id));
+  const selected = Array.from(selection.values()).flatMap(reward => {
+    if (!currentPageIds.has(reward.id)) return [reward];
+    const current = eligibleById.get(reward.id);
+    return current ? [current] : [];
+  });
+  const selectedHere = eligible.filter(reward => selection.has(reward.id)).length;
+  const allSelected = eligible.length > 0 && selectedHere === eligible.length;
   const selectedTotal = selected.reduce((total, reward) => total + reward.amount, 0);
+  const unavailable = selection.size - selected.length;
 
-  function toggle(id: string, checked: boolean) {
-    setSelectedIds(current => {
-      const next = new Set(current);
-      if (checked) next.add(id);
-      else next.delete(id);
+  function toggle(items: PayableReward[], checked: boolean) {
+    setSelection(current => {
+      const next = new Map(current);
+      for (const reward of items) {
+        if (!checked) next.delete(reward.id);
+        else if (next.size < MAX_SELECTION || next.has(reward.id)) next.set(reward.id, reward);
+      }
       return next;
     });
   }
@@ -70,11 +81,16 @@ export function RewardsTable({ rewards, environment, configured, canPay, canChec
                   <span className="font-semibold text-foreground">{selected.length} sélectionnée{selected.length > 1 ? "s" : ""}</span>
                   <span className="mx-2">·</span><span className="tabular-nums">{francs(selectedTotal)}</span>
                 </>
-              ) : eligible.length > 0 ? "Sélectionnez les récompenses à payer sur cette page." : "Aucune récompense payable sur cette page."}
+              ) : eligible.length > 0 ? "Sélectionnez les récompenses à payer." : "Aucune récompense payable sur cette page."}
+              {unavailable > 0 ? ` · ${unavailable} devenue(s) indisponible(s)` : null}
+              {selection.size >= MAX_SELECTION ? ` · Limite de ${MAX_SELECTION} par lot` : null}
             </p>
-            <Dialog.Trigger disabled={!selected.length} render={<Button />} onClick={() => setTargets(selected)}>
-              Payer la sélection
-            </Dialog.Trigger>
+            <div className="flex flex-wrap gap-2">
+              {selection.size ? <Button variant="outline" onClick={() => setSelection(new Map())}>Vider la sélection</Button> : null}
+              <Dialog.Trigger disabled={!selected.length} render={<Button />} onClick={() => setTargets(selected)}>
+                Payer la sélection
+              </Dialog.Trigger>
+            </div>
           </div>
         ) : null}
         <Table aria-label="Tableau des récompenses" className="min-w-[54rem] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary" tabIndex={0}>
@@ -83,9 +99,9 @@ export function RewardsTable({ rewards, environment, configured, canPay, canChec
               {canPay && configured ? (
                 <TableHead scope="col" className="w-10">
                   <input type="checkbox" className="size-4 align-middle accent-primary" aria-label="Sélectionner les récompenses payables de cette page"
-                    ref={(input) => { if (input) input.indeterminate = selected.length > 0 && !allSelected; }}
-                    checked={allSelected} disabled={!eligible.length}
-                    onChange={(event) => setSelectedIds(new Set(event.target.checked ? eligible.map(reward => reward.id) : []))} />
+                    ref={(input) => { if (input) input.indeterminate = selectedHere > 0 && !allSelected; }}
+                    checked={allSelected} disabled={!eligible.length || (!selectedHere && selection.size >= MAX_SELECTION)}
+                    onChange={() => toggle(eligible, selectedHere === 0)} />
                 </TableHead>
               ) : null}
               <TableHead scope="col" className="text-primary">Signalement</TableHead>
@@ -103,7 +119,7 @@ export function RewardsTable({ rewards, environment, configured, canPay, canChec
               const payment = reward.payment;
               const testBlocked = environment === "sandbox" && payment?.state === "ready" && reward.phone && !sandboxTransferOperator(reward.phone);
               const status = testBlocked ? { label: "Numéro hors test", variant: "outline" as const } : rewardPaymentStatus(reward);
-              const selected = Boolean(candidate && selectedIds.has(reward.id));
+              const selected = Boolean(candidate && selection.has(reward.id));
               const canVerify = canCheck && payment?.transferId && ["submitting", "pending", "unknown"].includes(payment.state);
               return (
                 <TableRow key={reward.id} data-state={selected ? "selected" : undefined}>
@@ -111,7 +127,8 @@ export function RewardsTable({ rewards, environment, configured, canPay, canChec
                     <TableCell>
                       {candidate ? <input type="checkbox" className="size-4 align-middle accent-primary"
                         aria-label={`Sélectionner la récompense de ${francs(reward.amount)} enregistrée le ${reportedAtLabel(reward.recordedAt)}`} checked={selected}
-                        onChange={(event) => toggle(reward.id, event.target.checked)} /> : null}
+                        disabled={!selected && selection.size >= MAX_SELECTION}
+                        onChange={(event) => toggle([candidate], event.target.checked)} /> : null}
                     </TableCell>
                   ) : null}
                   <TableCell>
@@ -145,6 +162,10 @@ export function RewardsTable({ rewards, environment, configured, canPay, canChec
                           : <span className="ref text-xs text-muted-foreground">{payment.statementReference}</span>
                       ) : null}
                       {payment?.transferReference ? <span className="ref text-xs text-muted-foreground">{payment.transferReference}</span> : null}
+                      {canReadStatements && payment ? (
+                        <Link href={`/paiements/journal?environment=${environment}&historique=${reward.id}#historique`}
+                          className="text-xs text-primary hover:underline">Historique du paiement</Link>
+                      ) : null}
                     </div>
                   </TableCell>
                   <TableCell>
@@ -165,7 +186,11 @@ export function RewardsTable({ rewards, environment, configured, canPay, canChec
           </TableBody>
         </Table>
       </div>
-      {targets ? <RewardPaymentForm rewards={targets} environment={environment} onRunning={setRunning} onComplete={() => setSelectedIds(new Set())} /> : null}
+      {targets ? <RewardPaymentForm rewards={targets} environment={environment} onRunning={setRunning} onComplete={() => setSelection(current => {
+        const next = new Map(current);
+        for (const target of targets) next.delete(target.id);
+        return next;
+      })} /> : null}
     </Dialog.Root>
   );
 }
@@ -179,6 +204,7 @@ function RewardPaymentForm({ rewards, environment, onRunning, onComplete }: {
   const router = useRouter();
   const runningRef = useRef(false);
   const [running, setRunning] = useState(false);
+  const [batchId, setBatchId] = useState<string | null>(null);
   const [outcomes, setOutcomes] = useState<Record<string, Outcome>>({});
   const total = rewards.reduce((sum, reward) => sum + reward.amount, 0);
   const completed = Object.keys(outcomes).length;
@@ -192,22 +218,25 @@ function RewardPaymentForm({ rewards, environment, onRunning, onComplete }: {
     setRunning(true);
     onRunning(true);
     try {
-      // Each call is independently committed so a timeout on one line never repeats the others.
-      for (const reward of rewards) {
-        let result: Outcome;
-        try {
-          result = await payReward(reward.id, {
-            lineId: reward.payment.lineId,
-            previousTransferId: reward.payment.transferId,
-            environment,
-            operator: String(data.get(reward.id) ?? ""),
-          });
-        } catch {
-          result = { state: "unknown", message: "Résultat à confirmer. Consultez le statut du versement." };
-        }
-        setOutcomes(current => ({ ...current, [reward.id]: result }));
-      }
-      onComplete();
+      const orders = rewards.map(reward => ({
+        rewardId: reward.id,
+        order: {
+          lineId: reward.payment.lineId,
+          previousTransferId: reward.payment.transferId,
+          environment,
+          operator: String(data.get(reward.id) ?? ""),
+        },
+      }));
+      const requestId = crypto.randomUUID();
+      const reply = await payRewards(requestId, orders).catch(() => null);
+      if (!reply || reply.ok) setBatchId(requestId);
+      const results = Object.fromEntries(rewards.map((reward, index) => [
+        reward.id,
+        !reply ? { state: "unknown", message: "Résultat à confirmer. Consultez le journal avant toute relance." }
+          : reply.ok ? reply.results[index] : { state: "rejected", message: reply.message },
+      ]));
+      setOutcomes(results);
+      if (!reply || reply.ok) onComplete();
       router.refresh();
     } finally {
       runningRef.current = false;
@@ -244,8 +273,10 @@ function RewardPaymentForm({ rewards, environment, onRunning, onComplete }: {
           })}
         </ul>
         <p role="status" className="text-sm text-muted-foreground">
-          {running ? `Traitement des versements… ${completed}/${rewards.length}` : completed > 0 ? `Résultats disponibles pour les ${completed} récompense${completed > 1 ? "s" : ""}.` : null}
+          {running ? `Vérification et enregistrement du lot…` : completed > 0 ? `Résultats disponibles pour les ${completed} récompense${completed > 1 ? "s" : ""}.` : null}
         </p>
+        {batchId ? <Link href={`/paiements/journal?environment=${environment}&lot=${batchId}#lot`}
+          className="text-sm text-primary hover:underline">Consulter le lot dans le journal</Link> : null}
         {completed === rewards.length && !running
           ? <Dialog.Close render={<Button variant="outline" />}>Fermer</Dialog.Close>
           : <Button type="submit" disabled={running}>{sandbox ? "Lancer le test" : `Payer ${francs(total)}`}</Button>}

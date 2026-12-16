@@ -1,3 +1,5 @@
+import { PaymentLimits, type Budget } from "@/modules/report/ui/payment-limits";
+import type { PaymentHealth } from "@/modules/report/ui/payment-alerts";
 import Link from "next/link";
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
@@ -44,10 +46,11 @@ type Environment = keyof typeof ENVIRONMENTS;
 type Status = keyof typeof STATUSES;
 type Entry = {
   id: string; rewardId: string; statementId: string; statementReference: string; reference: string; transactionId: string | null;
-  provider: string; amount: number; state: Status | "submitting" | "queued"; code: string; startedAt: string; updatedAt: string;
+  batchId: string | null; provider: string; amount: number; state: Status | "submitting" | "queued"; code: string; startedAt: string; updatedAt: string;
   lastCheckedAt?: string | null; providerReason?: string | null; readySms?: string | null; paidSms?: string | null; retryable: boolean;
 };
 type Monitoring = {
+  budget: Budget | null; webhook: PaymentHealth | null;
   operators: { operator: string; paid: number; pending: number; refused: number; uncertain: number }[];
   overdueTransfers: number; smsIssues: number; dueAmount: number | null;
   balance: { available: number | null; reserved: number | null; code: string; low: boolean; checkedAt: string } | null;
@@ -69,12 +72,17 @@ async function PaymentJournal({ searchParams }: Pick<PageProps<"/paiements/journ
   const status = typeof params.status === "string" && Object.hasOwn(STATUSES, params.status) ? params.status : "";
   const environment = typeof params.environment === "string" && Object.hasOwn(ENVIRONMENTS, params.environment) ? params.environment : "";
   const reward = typeof params.historique === "string" && UUID.test(params.historique) ? params.historique : "";
+  const batchId = typeof params.lot === "string" && UUID.test(params.lot) ? params.lot : "";
   const query = new URLSearchParams({ page: String(pageIndex(params.page)) });
   if (status) query.set("status", status);
   if (environment) query.set("environment", environment);
   const journal = await readJson<Journal>(`/api/payment-transfers/journal?${query}`).catch(() => null);
-  const attempts = journal && reward ? await readJson<Entry[]>(
-    `/api/payment-transfers/journal/history?environment=${journal.environment}&rewardId=${reward}`).catch(() => null) : null;
+  const [attempts, batch] = await Promise.all([
+    journal && reward ? readJson<Entry[]>(
+      `/api/payment-transfers/journal/history?environment=${journal.environment}&rewardId=${reward}`).catch(() => null) : null,
+    journal && batchId ? readJson<Entry[]>(
+      `/api/payment-transfers/journal/batch?environment=${journal.environment}&id=${batchId}`).catch(() => null) : null,
+  ]);
 
   if (journal) query.set("page", String(journal.entries.page));
   const enabled = journal?.configured && journal.environment === journal.activeEnvironment;
@@ -89,9 +97,10 @@ async function PaymentJournal({ searchParams }: Pick<PageProps<"/paiements/journ
         <Figure compact label="Versés" value={journal.counts.paid.toLocaleString("fr-FR")} />
         <Figure compact label="Refusés" value={journal.counts.failed.toLocaleString("fr-FR")} />
         <Figure compact label="En attente" value={journal.counts.pending.toLocaleString("fr-FR")} />
-        <Figure compact label="À rapprocher" value={journal.counts.unknown.toLocaleString("fr-FR")} />
+        <Figure compact label="À rapprocher" value={journal.counts.unknown.toLocaleString("fr-FR")}
+          href={`${JOURNAL}?environment=${journal.environment}&status=unknown`} />
       </Figures>
-      {journal.monitoring ? <MonitoringSummary monitoring={journal.monitoring} /> : null}
+      {journal.monitoring ? <MonitoringSummary admin={account?.role === "ADMINISTRATOR"} monitoring={journal.monitoring} /> : null}
       <FilterBar key={`${journal.environment}:${status}`} action={JOURNAL} label="Filtres du journal des transactions"
         clearHref={status || environment && environment !== journal.activeEnvironment ? JOURNAL : undefined}
         secondary={<Field>
@@ -118,6 +127,8 @@ async function PaymentJournal({ searchParams }: Pick<PageProps<"/paiements/journ
             <TableBody>{journal.entries.items.map(entry => {
               const history = new URLSearchParams(query);
               history.set("historique", entry.rewardId);
+              const batch = new URLSearchParams(query);
+              if (entry.batchId) batch.set("lot", entry.batchId);
               return <TableRow key={entry.id}>
                 <TableCell><Link href={`/etats/${entry.statementId}`} className="font-medium text-primary hover:underline">{entry.statementReference}</Link></TableCell>
                 <TableCell className="whitespace-nowrap">{entry.reference}
@@ -129,6 +140,7 @@ async function PaymentJournal({ searchParams }: Pick<PageProps<"/paiements/journ
                 <TableCell className="whitespace-nowrap">{entry.lastCheckedAt ? date.format(new Date(entry.lastCheckedAt)) : "—"}</TableCell>
                 <TableCell><div className="flex flex-wrap gap-2">
                   <Button variant="ghost" size="sm" nativeButton={false} render={<Link href={`${JOURNAL}?${history}#historique`} />}>Historique</Button>
+                  {entry.batchId ? <Link href={`${JOURNAL}?${batch}#lot`} className="self-center text-sm text-primary hover:underline">Lot</Link> : null}
                   {canRetry && entry.retryable ? <TransferRetryForm key={entry.id} id={entry.id} statementId={entry.statementId} /> : null}
                   {canCheck && (entry.state === "unknown" || entry.state === "pending" || entry.state === "submitting")
                     ? <TransferCheckForm id={entry.id} statementId={entry.statementId} /> : null}
@@ -139,33 +151,69 @@ async function PaymentJournal({ searchParams }: Pick<PageProps<"/paiements/journ
           <TablePagination page={journal.entries.page} size={journal.entries.size} total={journal.entries.total} label="Pagination du journal des transactions" />
         </>}
       </PageSection>
-      {reward ? <div id="historique" className="scroll-mt-20">
-        <PageSection title="Historique des tentatives" actions={<Link href={`${JOURNAL}?${query}`} className="text-sm text-primary hover:underline">Fermer</Link>}>
-          {!attempts ? <Alert variant="destructive"><AlertTitle>L’historique est indisponible.</AlertTitle></Alert>
-            : !attempts.length ? <LedgerEmpty>Aucune tentative pour cette récompense.</LedgerEmpty> : (
-              <Table aria-label="Historique des tentatives pour la récompense">
-                <TableHeader><TableRow><TableHead>Date</TableHead><TableHead>Référence Araka</TableHead><TableHead>ID opérateur</TableHead>
-                  <TableHead>Montant</TableHead><TableHead>Opérateur</TableHead><TableHead>Statut</TableHead></TableRow></TableHeader>
-                <TableBody>{attempts.map(entry => <TableRow key={entry.id}>
-                  <TableCell>{date.format(new Date(entry.startedAt))}</TableCell><TableCell>{entry.reference}</TableCell>
-                  <TableCell>{entry.transactionId ?? "—"}</TableCell><TableCell>{francs(entry.amount)}</TableCell>
-                  <TableCell>{operator(entry.provider)}</TableCell><TableCell><TransactionStatus entry={entry} /></TableCell>
-                </TableRow>)}</TableBody>
-              </Table>
-            )}
-        </PageSection>
-      </div> : null}
+      {reward ? <AttemptHistory id="historique" title="Historique des tentatives" entries={attempts} query={query}
+        empty="Aucune tentative Araka pour cette récompense." /> : null}
+      {batchId ? <AttemptHistory id="lot" title="Suivi du lot" entries={batch} query={query}
+        empty="Aucun versement enregistré pour ce lot dans cet environnement." /> : null}
     </>}
   </Page>;
+}
+
+function AttemptHistory({ id, title, entries, query, empty }: {
+  id: string;
+  title: string;
+  entries: Entry[] | null;
+  query: URLSearchParams;
+  empty: string;
+}) {
+  return <div id={id} className="scroll-mt-20">
+    <PageSection title={title} actions={<Link href={`${JOURNAL}?${query}`} className="text-sm text-primary hover:underline">Fermer</Link>}>
+      {!entries ? <Alert variant="destructive"><AlertTitle>Le détail des versements est indisponible.</AlertTitle></Alert>
+        : !entries.length ? <LedgerEmpty>{empty}</LedgerEmpty> : <>
+          {id === "lot" ? <p className="text-sm tabular-nums">
+            {entries.length} versements · {francs(entries.reduce((total, entry) => total + entry.amount, 0))}
+          </p> : null}
+          <Table aria-label={title}>
+            <TableHeader><TableRow>
+              <TableHead>Début</TableHead><TableHead>Références</TableHead><TableHead>Montant</TableHead>
+              <TableHead>Opérateur</TableHead><TableHead>Statut</TableHead><TableHead>Dernière vérification</TableHead>
+            </TableRow></TableHeader>
+            <TableBody>{entries.map(entry => <TableRow key={entry.id}>
+              <TableCell className="whitespace-nowrap">{date.format(new Date(entry.startedAt))}</TableCell>
+              <TableCell><Link href={`/etats/${entry.statementId}`} className="text-primary hover:underline">{entry.statementReference}</Link>
+                <p>{entry.reference}</p>{entry.transactionId ? <p className="text-xs text-muted-foreground">{entry.transactionId}</p> : null}
+              </TableCell>
+              <TableCell className="tabular-nums">{francs(entry.amount)}</TableCell>
+              <TableCell>{operator(entry.provider)}</TableCell>
+              <TableCell><TransactionStatus entry={entry} /></TableCell>
+              <TableCell className="whitespace-nowrap">{entry.lastCheckedAt ? date.format(new Date(entry.lastCheckedAt)) : "—"}</TableCell>
+            </TableRow>)}</TableBody>
+          </Table>
+        </>}
+    </PageSection>
+  </div>;
 }
 
 function operator(provider: string) {
   return TRANSFER_OPERATORS.find(([code]) => code === provider.toLowerCase())?.[1] ?? provider;
 }
 
-function MonitoringSummary({ monitoring }: { monitoring: Monitoring }) {
-  const { balance, dueAmount, overdueTransfers, smsIssues, operators } = monitoring;
+function MonitoringSummary({ monitoring, admin }: { monitoring: Monitoring; admin: boolean }) {
+  const { budget, webhook, balance, dueAmount, overdueTransfers, smsIssues, operators } = monitoring;
   return <PageSection title="Suivi des paiements">
+    {budget ? <>
+      <Figures>
+        <Figure compact label="Plafond journalier" value={francs(budget.daily)} note="Minuit à minuit · Kinshasa" />
+        <Figure compact label="Plafond par lot" value={francs(budget.batch)} />
+        <Figure compact label="Déjà engagé" value={francs(budget.committed)} note="Ordres en attente inclus" />
+        <Figure compact label="Disponible aujourd’hui" value={francs(budget.remaining)} signal={budget.remaining === 0} />
+      </Figures>
+      {admin ? <PaymentLimits budget={budget} /> : null}
+    </> : null}
+    {webhook?.enabled ? <p className="text-sm">
+      <strong>Réception des confirmations Araka</strong> · {webhook.interruptedAt ? "Interrompue" : webhook.stale ? "Contrôle indisponible" : webhook.failures ? "Nouvelle vérification en cours" : "Opérationnelle"}
+      {webhook.lastSuccess ? <span className="text-muted-foreground"> · Dernier contrôle réussi le {date.format(new Date(webhook.lastSuccess))}</span> : null}
+    </p> : null}
     {balance || dueAmount !== null ? <Figures>
       {dueAmount !== null ? <Figure compact label="Montant autorisé restant" value={francs(dueAmount)} /> : null}
       {balance ? <Figure compact label="Solde Araka disponible" value={balance.available !== null ? francs(balance.available) : "Indisponible"} /> : null}

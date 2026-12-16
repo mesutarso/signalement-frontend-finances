@@ -25,10 +25,15 @@ type Entry = {
   recordedAt: string;
   details: string | null;
 };
-type Page = { entries: Entry[]; page: number; size: number; total: number };
+type Page = { activity?: { refused: number; exports: number; logins: number }; entries: Entry[]; page: number; size: number; total: number };
 
 const ACTIONS: Record<string, string> = {
   login: "Connexion",
+  "payment-limits": "Modification des plafonds",
+  "webhook-up": "Réception Araka rétablie",
+  "webhook-down": "Réception Araka interrompue",
+  "report-photos-recover": "Récupération des photos",
+  "operational-export": "Export des rapports",
   logout: "Déconnexion",
   assignment: "Affectation",
   qualification: "Qualification",
@@ -172,6 +177,13 @@ async function Journal({ searchParams }: Pick<PageProps<"/journal">, "searchPara
   return (
     <Page className="max-w-6xl">
       <PageHeader title="Journal" />
+      {journal?.activity ? <div className="grid gap-3 text-sm">
+        <p>15 dernières minutes · {journal.activity.logins} connexions · {journal.activity.refused} refus · {journal.activity.exports} exports</p>
+        {journal.activity.refused >= 5 || journal.activity.exports >= 10 ? <Alert variant="destructive">
+          <AlertTitle>{journal.activity.refused >= 5 ? "Connexions refusées à vérifier. " : ""}
+            {journal.activity.exports >= 10 ? "Volume élevé d’exports à vérifier." : ""}</AlertTitle>
+        </Alert> : null}
+      </div> : null}
       <FilterBar
         key={JSON.stringify([objectId, from, to])}
         action="/journal"
@@ -217,7 +229,7 @@ async function Journal({ searchParams }: Pick<PageProps<"/journal">, "searchPara
                     </div>
                     {href ? <Button variant="outline" size="sm" nativeButton={false} render={<Link href={href} />}>Ouvrir<span className="sr-only"> · {object}</span></Button> : null}
                   </div></TableCell>
-                  <TableCell><Badge variant={entry.result === "allowed" ? "success" : "destructive"}>{entry.result === "allowed" ? "Aboutie" : "Refusée"}</Badge></TableCell>
+                  <TableCell><Badge variant={entry.action === "webhook-down" ? "destructive" : entry.result === "allowed" ? "success" : "destructive"}>{entry.action === "webhook-down" ? "Incident" : entry.result === "allowed" ? "Aboutie" : "Refusée"}</Badge></TableCell>
                   <TableCell>{entry.actorName ?? <span className="text-muted-foreground">—</span>}</TableCell>
                 </TableRow>;
               })}
