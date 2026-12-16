@@ -22,6 +22,7 @@ import { paymentStatusLabel, paymentStatusVariant, type PaymentItem } from "@/mo
 import { francs } from "@/modules/report/model/reward";
 import { calendarLabel, reportedAtParts, reportTitle } from "@/modules/report/model/report";
 import { readReports } from "@/modules/report/queries/read-reports";
+import { PaymentOverviewFigures, type PaymentOverview } from "@/modules/report/ui/payment-overview";
 import { ValidationTag } from "@/modules/report/ui/report-marks";
 
 export default function DashboardPage() {
@@ -60,7 +61,7 @@ async function Dashboard() {
 
   const admin = account.role === "ADMINISTRATOR";
   const auditor = account.role === "AUDITOR";
-  const [recent, pending, unassigned, mine, accounts, availability, indicators] = await Promise.all([
+  const [recent, pending, unassigned, mine, accounts, availability, indicators, paymentOverview] = await Promise.all([
     readReports().catch(() => null),
     readReports({ validation: "doubt" }).catch(() => null),
     readReports({ unassigned: true }).catch(() => null),
@@ -68,6 +69,7 @@ async function Dashboard() {
     admin ? readAccounts().catch(() => null) : Promise.resolve(null),
     readAvailability(),
     readJson<Indicators>("/api/indicators").catch(() => null),
+    can(account, "payment.read") ? readJson<PaymentOverview>("/api/payment-transfers/overview").catch(() => null) : null,
   ]);
   const unavailable = !recent || !pending || !unassigned || (admin && !accounts);
   const week = indicators?.week;
@@ -84,6 +86,7 @@ async function Dashboard() {
           ? <Figure label="Enregistrés" value={count(recent?.total)} href="/signalements?scope=all" />
           : <Figure label="Mes dossiers" value={count(mine?.total)} href="/signalements?scope=mine" />}
       </Figures>
+      {paymentOverview ? <PaymentOverviewFigures totals={paymentOverview.totals} compact /> : null}
 
       <div className="grid items-start gap-x-16 gap-y-10 lg:grid-cols-[minmax(0,1fr)_19rem]">
         <section aria-labelledby="derniers" className="grid min-w-0 gap-4">
@@ -155,15 +158,17 @@ const AWAITING: Partial<Record<Account["role"], { status: string; label: string 
 };
 
 async function PaymentDashboard({ account }: { account: Account }) {
-  const [statements, availability] = await Promise.all([
+  const [statements, availability, paymentOverview] = await Promise.all([
     readJson<{ items: PaymentItem[]; total: number }>("/api/payment-statements?page=0").catch(() => null),
     readAvailability(),
+    can(account, "payment.read") ? readJson<PaymentOverview>("/api/payment-transfers/overview").catch(() => null) : null,
   ]);
   const awaiting = AWAITING[account.role];
 
   return (
     <Page>
       <PageHeader title="Tableau de bord" description={headerDescription(account)} actions={<RefreshButton />} />
+      {paymentOverview ? <PaymentOverviewFigures totals={paymentOverview.totals} compact /> : null}
       {!statements ? <Alert variant="destructive"><AlertTitle>Les états de paiement sont indisponibles. Actualisez la page.</AlertTitle></Alert> : null}
       <div className="grid items-start gap-x-16 gap-y-10 lg:grid-cols-[minmax(0,1fr)_19rem]">
         <section aria-labelledby="etats-recents" className="grid min-w-0 gap-4">
