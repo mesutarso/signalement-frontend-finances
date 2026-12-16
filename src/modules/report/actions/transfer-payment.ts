@@ -18,29 +18,48 @@ function refreshPaymentViews(statementId?: string) {
   if (statementId && UUID.test(statementId)) revalidatePath(`/etats/${statementId}`);
 }
 
-type RewardOrder = {
-  lineId: string;
-  previousTransferId: string | null;
-  environment: TransferEnvironment;
-  operator: string;
-};
+type RewardAction = { reportId: string; version: string } & (
+  | { action: "pay"; environment: TransferEnvironment; operator: string; count: number }
+  | { action: "return"; reason: string }
+);
 
-export async function payRewards(requestId: string, orders: { rewardId: string; order: RewardOrder }[]) {
-  if (!can(await readCurrentAccount(), "payment.execute")) {
-    return { ok: false as const, message: "Cette action n’est pas autorisée." };
+export async function processRewards(input: RewardAction) {
+  const account = await readCurrentAccount();
+  const paying = input.action === "pay";
+  if (!can(account, "payment.execute") && (input.action !== "return" || !can(account, "reward.approve"))) {
+    return { ok: false, message: "Cette action n’est pas autorisée." };
   }
-  if (!UUID.test(requestId) || !Array.isArray(orders) || !orders.length || orders.length > 500 || orders.some(item =>
-    !item?.order || !UUID.test(item.rewardId) || !UUID.test(item.order.lineId)
-    || (item.order.previousTransferId !== null && !UUID.test(item.order.previousTransferId))
-    || !["production", "sandbox"].includes(item.order.environment)
-    || !TRANSFER_OPERATORS.some(([operator]) => operator === item.order.operator))) {
-    return { ok: false as const, message: "Vérifiez les lignes et les opérateurs." };
+  if (!UUID.test(input.reportId) || !/^[a-f0-9]{64}$/.test(input.version)) {
+    return { ok: false, message: "Actualisez la liste des récompenses." };
   }
-  const response = await writeJson<PaymentTransfer[]>("/api/rewards/transfers", "POST", { requestId, orders });
-  if (!response.ok && response.status < 500) return { ok: false as const, message: response.message };
-  if (!response.ok || response.body?.length !== orders.length) throw new Error("payment-unconfirmed");
-  refreshPaymentViews();
-  return { ok: true as const, results: response.body.map(t => ({ state: t.state, message: transferLabel(t) })) };
+  if (paying && (!Number.isSafeInteger(input.count) || input.count < 1)) {
+    return { ok: false, message: "Vérifiez le nombre de factures à payer." };
+  }
+  if (paying && (!["sandbox", "production"].includes(input.environment)
+    || !TRANSFER_OPERATORS.some(([key]) => key === input.operator))) {
+    return { ok: false, message: "Vérifiez l’opérateur de paiement." };
+  }
+  if (!paying && (!input.reason.trim() || input.reason.length > 500)) {
+    return { ok: false, message: "Indiquez le motif du renvoi en 500 caractères maximum." };
+  }
+  const body = paying ? { version: input.version, operator: input.operator, environment: input.environment, count: input.count }
+    : { version: input.version, reason: input.reason.trim() };
+  try {
+    const path = `/api/rewards/declarants/${input.reportId}/${paying ? "pay" : "return"}`;
+    const result = await writeJson<{ reference: string }>(path, "POST", body);
+    if (!result.ok) return { ok: false, message: result.message };
+    refreshPaymentViews();
+    revalidatePath("/declarants");
+    revalidatePath("/paiements/bilan");
+    if (!paying) revalidatePath("/signalements");
+    return { ok: true, message: paying
+      ? `${input.environment === "sandbox" ? "Test" : "Versement"} enregistré en file d’envoi · ${result.body?.reference ?? ""}`
+      : "Les dossiers ont été renvoyés dans la liste « À vérifier »." };
+  } catch {
+    return { ok: false, message: paying
+      ? "Envoi à confirmer. Vérifiez le journal des transactions avant toute nouvelle tentative."
+      : "Renvoi à confirmer. Actualisez les signalements." };
+  }
 }
 
 export async function transferPayment(_current: Feedback, data: FormData): Promise<Feedback> {
