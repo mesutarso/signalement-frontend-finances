@@ -31,7 +31,7 @@ const paymentLabels: Record<string, string> = {
 };
 const number = new Intl.NumberFormat("fr-FR");
 
-type Notice = { error?: boolean; text: string };
+type Notice = { error?: boolean; text: string; href?: string };
 
 function PeriodLabel({ start, end }: ExceptionPeriod) {
   if (start && end) return <>Du {calendarLabel(start)} au {calendarLabel(end)}</>;
@@ -86,9 +86,9 @@ export function ExceptionRegimeTable({ data, period }: { data: ExceptionPage; pe
     });
   }
 
-  function finish(text: string) {
+  function finish(text: string, href?: string) {
     setDialog(null);
-    setNotice({ text });
+    setNotice({ text, href });
     refresh();
   }
 
@@ -107,6 +107,7 @@ export function ExceptionRegimeTable({ data, period }: { data: ExceptionPage; pe
       </div>
       {!data.configured && <NoticeAlert notice={{ error: true, text: "Le service de versement Araka est indisponible." }} />}
       {notice && <NoticeAlert notice={notice} />}
+      {notice?.href && <Link href={notice.href} className="w-fit text-sm text-primary hover:underline">Suivre le lot dans le journal</Link>}
       <Table aria-label="Signalements du régime d’exception">
         <TableHeader>
           <TableRow className="bg-muted/50">
@@ -197,7 +198,7 @@ function ValidateDialog({ period, count, close, finish }: { period: ExceptionPer
 
 function PayDialog({ period, candidates, environment, close, finish }: {
   period: ExceptionPeriod; candidates: ExceptionCandidate[]; environment: ExceptionPage["environment"];
-  close: () => void; finish: (text: string) => void;
+  close: () => void; finish: (text: string, href?: string) => void;
 }) {
   const [excluded, setExcluded] = useState<Set<string>>(new Set());
   const [operators, setOperators] = useState<Partial<Record<string, TransferOperator>>>({});
@@ -231,8 +232,8 @@ function PayDialog({ period, candidates, environment, close, finish }: {
         setError(result.message);
         if (result.status >= 400 && result.status < 500) setAttempt(null);
       } else if (result.body) {
-        const { count, total } = result.body;
-        finish(`Lot autorisé et mis en file d’envoi · ${number.format(count)} versement${count === 1 ? "" : "s"} · ${francs(total)}.`);
+        const { id, count, total } = result.body;
+        finish(`Lot autorisé et mis en file d’envoi · ${number.format(count)} versement${count === 1 ? "" : "s"} · ${francs(total)}.`, `/paiements/journal?environment=${environment}&lot=${id}#lot`);
       }
     });
   }
