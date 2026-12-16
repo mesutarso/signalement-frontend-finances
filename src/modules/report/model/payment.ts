@@ -26,6 +26,7 @@ export type PaymentStatement = {
   reference: string;
   status: string;
   exceptional: boolean;
+  direct: boolean;
   total: number;
   preparedAt: string;
   controlledAt: string | null;
@@ -42,6 +43,7 @@ export type PaymentItem = {
   reference: string;
   status: string;
   exceptional: boolean;
+  direct: boolean;
   total: number;
   preparedAt: string;
   dueOn: string | null;

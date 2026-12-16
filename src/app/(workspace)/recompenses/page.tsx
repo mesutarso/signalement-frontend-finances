@@ -1,94 +1,117 @@
 import Link from "next/link";
-import { Button } from "@/components/ui/button";
-import { can } from "@/modules/access/model/account";
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
-import { readJson } from "@/lib/api";
-import { readCurrentAccount } from "@/modules/access/queries/read-current-account";
-import { payoutStateLabel, type Reward } from "@/modules/report/model/reward";
-import type { TransferEnvironment } from "@/modules/report/model/transfer";
-import { reportedAtLabel } from "@/modules/report/model/report";
-import { RewardsTable } from "@/modules/report/ui/rewards-table";
-import { Alert, AlertTitle } from "@/components/ui/alert";
+import { LedgerEmpty } from "@/components/ledger";
+import { Page, PageHeader, PageSkeleton } from "@/components/page";
 import { TablePagination } from "@/components/table-pagination";
-import { Page, PageHeader, PageSection, PageSkeleton } from "@/components/page";
+import { Alert, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
-import { Ledger, LedgerEmpty, LedgerItem } from "@/components/ledger";
+import { Button } from "@/components/ui/button";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { readJson } from "@/lib/api";
+import { can } from "@/modules/access/model/account";
+import { readCurrentAccount } from "@/modules/access/queries/read-current-account";
+import { pageIndex, type ListPage } from "@/modules/report/model/administration";
+import { validationLabel } from "@/modules/report/model/assessment";
+import { calendarLabel, formatDeclarantName } from "@/modules/report/model/report";
+import { francs, type DeclarantReward, type RewardReport } from "@/modules/report/model/reward";
+import type { TransferEnvironment } from "@/modules/report/model/transfer";
+import { PendingRewardsRefresh, RewardsTable } from "@/modules/report/ui/rewards-table";
 
-type RewardPage = { items: Reward[]; page: number; size: number; total: number; environment: TransferEnvironment; paymentConfigured: boolean };
-type Payout = { id: string; phone: string | null; state: string; updatedAt: string };
-type PayoutPage = { items: Payout[]; page: number; size: number; total: number };
+type RewardPage = ListPage<DeclarantReward> & { environment: TransferEnvironment; paymentConfigured: boolean };
 
 export default function RewardsPage({ searchParams }: PageProps<"/recompenses">) {
   return <Suspense fallback={<PageSkeleton />}><Rewards searchParams={searchParams} /></Suspense>;
 }
 
-async function PayoutNumbers() {
-  const payouts = await readJson<PayoutPage>("/api/payout-numbers?page=0").catch(() => null);
+async function Rewards({ searchParams }: Pick<PageProps<"/recompenses">, "searchParams">) {
+  const account = await readCurrentAccount();
+  if (!account) redirect("/connexion");
+  const canPay = can(account, "payment.execute");
+  if (!can(account, "reward.read") && !canPay) redirect("/");
+  const params = await searchParams;
+  const page = pageIndex(params.page);
+  const sort = params.sort === "amount-desc" || params.sort === "amount-asc" ? params.sort : "recent";
+  const context = `/recompenses?sort=${sort}&page=${page}`;
+  const id = typeof params.examiner === "string" && /^[a-f0-9-]{36}$/i.test(params.examiner) ? params.examiner : null;
+  const [rewards, reports] = await Promise.all([
+    readJson<RewardPage>(`/api/rewards/declarants?page=${page}&sort=${sort}`).catch(() => null),
+    id ? readJson<ListPage<RewardReport>>(`/api/rewards/declarants/${id}/reports?page=${pageIndex(params.signalements)}`).catch(() => null) : null,
+  ]);
+
+  if (id) {
+    const group = rewards?.items.find(item => item.reportId === id);
+    return <Page className="max-w-6xl">
+      <PageHeader title={formatDeclarantName(group?.name ?? null) ?? group?.phone ?? "Signalements du déclarant"}
+        back={{ href: context, label: "Récompenses" }}
+        description={group ? `${group.validated} facture${group.validated > 1 ? "s validées" : " validée"} · ${francs(group.amount)} à payer` : undefined}
+        actions={can(account, "declarant.read") && <Button variant="outline" nativeButton={false}
+          render={<Link href={`/declarants?signalement=${id}`} />}>Situation du déclarant</Button>} />
+      {reports ? <ReportList reports={reports} canOpen={can(account, "report.read")} /> :
+        <Alert variant="destructive"><AlertTitle>Les signalements sont indisponibles. Actualisez la liste des récompenses.</AlertTitle></Alert>}
+    </Page>;
+  }
+
   return (
-    <PageSection title="Numéros de paiement">
-      {!payouts ? <Alert variant="destructive"><AlertTitle>Les numéros sont indisponibles. Actualisez la page.</AlertTitle></Alert> : payouts.items.length === 0 ? <LedgerEmpty>Aucun numéro de paiement enregistré.</LedgerEmpty> : (
-        <Ledger>
-          {payouts.items.map((payout) => (
-            <LedgerItem key={payout.id} title={payoutStateLabel(payout.state)} className="py-3.5">
-              {payout.state === "ready" && payout.phone ? <p className="tabular-nums">{payout.phone}</p> : null}
-              <p className="text-muted-foreground">Enregistré le {reportedAtLabel(payout.updatedAt)}.</p>
-            </LedgerItem>
-          ))}
-        </Ledger>
+    <Page className="max-w-7xl">
+      <PageHeader title="Récompenses"
+        description="Seules les factures validées non payées figurent dans cette liste."
+        actions={<>
+          {canPay && rewards?.environment === "sandbox" && <Badge variant="warning">Mode test Araka</Badge>}
+          {can(account, "payment.read") && <Button variant="outline" nativeButton={false} render={<Link href="/paiements/journal" />}>Journal des transactions</Button>}
+          {can(account, "payment.read") && <Button variant="outline" nativeButton={false} render={<Link href="/etats" />}>États de paiement</Button>}
+        </>} />
+      {!rewards ? <Alert variant="destructive"><AlertTitle>Les récompenses sont indisponibles. Actualisez la page.</AlertTitle></Alert> : (
+        <div className="grid min-w-0 gap-4">
+          {canPay && !rewards.paymentConfigured && <Alert variant="destructive"><AlertTitle>Le service de versement Araka est indisponible.</AlertTitle></Alert>}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-lg font-medium">{rewards.total.toLocaleString("fr-FR")} déclarant{rewards.total !== 1 ? "s" : ""}</h2>
+            <nav aria-label="Tri des récompenses" className="flex flex-wrap gap-2">
+              {([["recent", "À payer en premier"], ["amount-desc", "Montant décroissant"], ["amount-asc", "Montant croissant"]] as const)
+                .map(([value, label]) => (
+                  <Button key={value} size="sm" variant={sort === value ? "default" : "outline"} nativeButton={false}
+                    render={<Link href={value === "recent" ? "/recompenses" : `/recompenses?sort=${value}`}
+                      aria-current={sort === value ? "page" : undefined} />}>{label}</Button>
+                ))}
+            </nav>
+          </div>
+          <RewardsTable key={`${account.id}:${rewards.environment}`} groups={rewards.items} environment={rewards.environment}
+            configured={rewards.paymentConfigured} canPay={canPay} canReturn={canPay || can(account, "reward.approve")}
+            canVerify={can(account, "beneficiary.verify")} context={context} />
+          {!rewards.items.length && <LedgerEmpty>Aucune facture validée en attente de paiement.</LedgerEmpty>}
+          <TablePagination page={rewards.page} size={rewards.size} total={rewards.total} label="Pagination des déclarants" />
+        </div>
       )}
-    </PageSection>
+    </Page>
   );
 }
 
-async function Rewards({ searchParams }: Pick<PageProps<"/recompenses">, "searchParams">) {
-  const account = await readCurrentAccount();
-  if (!account) {
-    redirect("/connexion");
-  }
-  const params = await searchParams;
-  const number = Number(params.page ?? 0);
-  const page = Number.isSafeInteger(number) && number >= 0 ? number : 0;
-  const sort = params.sort === "amount-desc" || params.sort === "amount-asc" ? params.sort : "recent";
-  const canRead = can(account, "reward.read");
-  const canPay = can(account, "payment.execute");
-  if (!canRead && !canPay) redirect("/");
-  const canReview = can(account, "reward.approve");
-  const canReadStatements = can(account, "payment.read");
-  const rewards = await readJson<RewardPage>(`/api/rewards?page=${page}&sort=${sort}`).catch(() => null);
-  return (
-    <Page className="max-w-7xl">
-      <PageHeader title="Récompenses" actions={
-        <div className="flex flex-wrap items-center gap-2">
-          {canPay && rewards?.environment === "sandbox" ? <Badge variant="warning">Mode test Araka</Badge> : null}
-          {canReadStatements ? <Button variant="outline" nativeButton={false} render={<Link href="/etats" />}>États de paiement</Button> : null}
-          {can(account, "draw.read") ? <Button variant="outline" nativeButton={false} render={<Link href="/tirages" />}>Tirages</Button> : null}
-        </div>
-      } />
-      {canPay && rewards && !rewards.paymentConfigured ? (
-        <Alert variant="destructive"><AlertTitle>Le service de versement Araka est indisponible.</AlertTitle></Alert>
-      ) : null}
-      {!rewards ? <Alert variant="destructive"><AlertTitle>Les récompenses sont indisponibles. Actualisez la page.</AlertTitle></Alert> : (
-        <div className="grid gap-5">
-          <nav aria-label="Tri des récompenses" className="flex flex-wrap gap-2">
-            {([
-              ["recent", "Les plus récentes"],
-              ["amount-desc", "Montant décroissant"],
-              ["amount-asc", "Montant croissant"],
-            ] as const).map(([value, label]) => (
-              <Button key={value} size="sm" variant={sort === value ? "default" : "outline"} nativeButton={false}
-                render={<Link href={value === "recent" ? "/recompenses" : `/recompenses?sort=${value}`}
-                  aria-current={sort === value ? "page" : undefined} />}>{label}</Button>
-            ))}
-          </nav>
-          <RewardsTable key={`${account.id}:${rewards.environment}`} rewards={rewards.items} environment={rewards.environment}
-            configured={rewards.paymentConfigured} canPay={canPay} canCheck={can(account, "payment.check")}
-            canReview={canReview} canReadReports={can(account, "report.read")} canReadStatements={canReadStatements} />
-          {rewards.items.length === 0 ? <LedgerEmpty>Aucune récompense à afficher.</LedgerEmpty> : null}
-          <TablePagination page={rewards.page} size={rewards.size} total={rewards.total} label="Pagination des récompenses" />
-        </div>
-      )}
-      {canRead ? <Suspense><PayoutNumbers /></Suspense> : null}
-    </Page>
-  );
+const paymentLabels: Record<string, string> = {
+  duplicate: "Doublon à vérifier", pending: "En cours", reserved: "Dans un état de paiement", returned: "Renvoyée", due: "À payer", tested: "Test réussi",
+};
+
+function ReportList({ reports, canOpen }: { reports: ListPage<RewardReport>; canOpen: boolean }) {
+  return <div className="grid min-w-0 gap-4">
+    <PendingRewardsRefresh active={reports.items.some(report => report.state === "pending")} />
+    <h2 className="text-lg font-medium">Signalements hors factures payées ({reports.total})</h2>
+    <Table aria-label="Signalements du déclarant">
+      <TableHeader><TableRow>
+        <TableHead>Signalement</TableHead><TableHead>Date</TableHead><TableHead>Validation</TableHead>
+        <TableHead className="text-right">Récompense</TableHead><TableHead>Versement</TableHead>
+      </TableRow></TableHeader>
+      <TableBody>{reports.items.map(report => (
+        <TableRow key={report.id}>
+          <TableCell>{canOpen ? <Link className="ref text-primary hover:underline" href={`/signalements/${report.id}`}>{report.reference}</Link> : report.reference}</TableCell>
+          <TableCell>{calendarLabel(report.date)}</TableCell>
+          <TableCell>
+            <Badge variant={report.outcome === "validated" ? "success" : "outline"}>{validationLabel(report.outcome)}</Badge>
+            {report.reason && <p className="mt-1 max-w-sm text-xs whitespace-normal text-muted-foreground wrap-anywhere">{report.reason}</p>}
+          </TableCell>
+          <TableCell className="text-right tabular-nums">{report.amount === null ? "—" : francs(report.amount)}</TableCell>
+          <TableCell>{report.state ? paymentLabels[report.state] : "—"}</TableCell>
+        </TableRow>
+      ))}</TableBody>
+    </Table>
+    <TablePagination page={reports.page} size={reports.size} total={reports.total} label="Pagination des signalements" pageParam="signalements" />
+  </div>;
 }

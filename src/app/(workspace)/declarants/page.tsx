@@ -137,7 +137,7 @@ async function Declarants({ searchParams }: Pick<PageProps<"/declarants">, "sear
               <Figure label="Disponible sous plafond (FC)" value={situation.body.remainder.toLocaleString("fr-FR")}
                 note={`Plafond de ${situation.body.ceiling.toLocaleString("fr-FR")} FC`} />
             </Figures>
-            <p className="text-sm leading-6 text-muted-foreground">{situation.body.rewardAmount.toLocaleString("fr-FR")} FC de récompenses enregistrées · {situation.body.tickets} ticket{situation.body.tickets > 1 ? "s" : ""} · {situation.body.lots} lot{situation.body.lots > 1 ? "s" : ""} · {situation.body.rewardApproved ? "Récompense approuvée" : "Aucune récompense approuvée"} · {situation.body.rewardPaid ? "Récompense payée" : "Aucune récompense payée"}</p>
+            <p className="text-sm leading-6 text-muted-foreground">{situation.body.rewardAmount.toLocaleString("fr-FR")} FC de récompenses enregistrées · {situation.body.tickets} ticket{situation.body.tickets > 1 ? "s" : ""} · {situation.body.lots} lot{situation.body.lots > 1 ? "s" : ""} · {situation.body.rewardPaid ? "Récompense payée" : "Aucune récompense payée"}</p>
           </PageSection>
           <PageSection title="Signalements">
             <Figures>
@@ -175,8 +175,8 @@ async function Declarants({ searchParams }: Pick<PageProps<"/declarants">, "sear
           ) : null}
           {beneficiary?.ok ? (
             <PageSection title="Identité et plafond du bénéficiaire">
-              {beneficiary.body.verified ? <p className="text-sm">Identité vérifiée · {beneficiary.body.accounts} compte(s) rattaché(s) · {beneficiary.body.reservedAmount.toLocaleString("fr-FR")} FC approuvés ou payés · {beneficiary.body.remainder.toLocaleString("fr-FR")} FC disponibles.</p>
-                : <><p className="text-sm">Une vérification de l’identité est requise avant toute approbation de récompense.</p>{canVerify ? <BeneficiaryForm reference={reference} /> : null}</>}
+              {beneficiary.body.verified ? <p className="text-sm">Identité vérifiée · {beneficiary.body.accounts} compte(s) rattaché(s) · {beneficiary.body.reservedAmount.toLocaleString("fr-FR")} FC réservés ou payés · {beneficiary.body.remainder.toLocaleString("fr-FR")} FC disponibles.</p>
+                : <><p className="text-sm">Une vérification de l’identité est requise avant le premier versement.</p>{canVerify ? <BeneficiaryForm reference={reference} /> : null}</>}
             </PageSection>
           ) : null}
         </>
