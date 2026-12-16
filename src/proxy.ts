@@ -37,7 +37,8 @@ export async function proxy(request: NextRequest) {
   if (pathname === "/connexion" && signedIn) {
     return NextResponse.redirect(new URL(["CELLULE", "CABINET", "PAYMASTER"].includes(role ?? "") ? "/etats" : "/signalements", request.url));
   }
-  if (role === "AGENT" && protectedPath(pathname) && pathname !== "/compte" && pathname !== "/dossiers-valides" && !pathname.startsWith("/signalements")) {
+  if (role === "AGENT" && protectedPath(pathname) && pathname !== "/compte" && pathname !== "/dossiers-valides"
+    && pathname !== "/paiements/renvois" && !pathname.startsWith("/signalements")) {
     return NextResponse.redirect(new URL("/signalements", request.url));
   }
   return NextResponse.next();

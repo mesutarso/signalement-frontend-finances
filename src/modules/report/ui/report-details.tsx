@@ -14,12 +14,13 @@ import { ReportScreen } from "@/modules/report/ui/report-screen";
 import type { AssessmentView } from "@/modules/report/model/assessment";
 
 export async function ReportDetails({
-  account, id, search, inPanel = false,
+  account, id, search, inPanel = false, returnPage,
 }: {
   account: Account;
   id: string;
   search: Record<string, string | string[] | undefined>;
   inPanel?: boolean;
+  returnPage?: number;
 }) {
   const rawList = typeof search.list === "string" ? search.list : "";
   const report = await readReport(id);
@@ -43,7 +44,7 @@ export async function ReportDetails({
   const validationState = assessment?.assessment.state ?? report.validationState;
   const canReview = can(account, "report.review") && (account.role !== "AGENT" || validationState === "doubt");
   const canDecide = canReview && validationState === "doubt";
-  const canModifyDecision = isAdmin && canReview && ["validated", "rejected"].includes(validationState);
+  const canModifyDecision = returnPage === undefined && isAdmin && canReview && ["validated", "rejected"].includes(validationState);
   const validated = validationState === "validated" || report.historicalDecision === "confirm";
   const decided = validated || validationState === "rejected" || report.historicalDecision === "reject";
   const payment = payments?.items[0];
@@ -67,6 +68,7 @@ export async function ReportDetails({
     canReview={canReview}
     canDecide={canDecide}
     canModifyDecision={canModifyDecision}
+    returnPage={returnPage}
     assignees={assignees}
     assessment={assessment}
     followUp={followUp}

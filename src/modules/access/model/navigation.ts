@@ -50,11 +50,17 @@ const HOME: NavSection = {
   items: [{ href: "/", label: "Tableau de bord", icon: DashboardSquare01Icon, keywords: "accueil" }],
 };
 
+const PAYMENT_RETURNS: NavItem = {
+  href: "/paiements/renvois", label: "Factures renvoyées", icon: RepeatIcon,
+  permission: "report.review", additionalPermission: "report.read", keywords: "réexaminer revalider renvoi à vérifier",
+};
+
 const PAYMENTS: NavSection = {
   id: "paiements",
   label: "Paiements",
   items: [
     { href: "/recompenses", label: "Récompenses", icon: Award01Icon, permission: "reward.read", alternatePermission: "payment.execute", keywords: "payer par déclarant factures validées" },
+    PAYMENT_RETURNS,
     { href: "/paiements/bilan", label: "Bilan des paiements", icon: ChartBarLineIcon, permission: "payment.read", keywords: "montants versés reste à payer rapprochement" },
     { href: "/paiements", label: "Suivi par dossier", icon: FolderOpenIcon, permission: "payment.read", additionalPermission: "report.read", keywords: "statut factures" },
     { href: "/paiements/journal", label: "Journal des transactions", icon: BookOpen01Icon, permission: "payment.read", keywords: "Araka historique transferts mobile money" },
@@ -162,7 +168,7 @@ export function navigationFor(account: Account | null): NavSection[] {
     return [];
   }
   const sections = account.role === "ADMINISTRATOR" ? [HOME, WORKSPACE_MENU, PAYMENTS, ADMIN_MENU]
-    : account.role === "AGENT" ? [{ ...WORKSPACE_MENU, items: [REPORTS, DOSSIERS] }]
+    : account.role === "AGENT" ? [{ ...WORKSPACE_MENU, items: [REPORTS, DOSSIERS] }, { ...PAYMENTS, items: [PAYMENT_RETURNS] }]
     : SECTIONS;
   return sections.map((section) => ({
     ...section,

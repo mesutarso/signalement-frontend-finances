@@ -200,7 +200,7 @@ export function RewardsTable({ groups, environment, configured, canPay, canRetur
             </NativeSelect>
           </label>
         </> : <>
-          <p className="text-sm leading-6">Ce renvoi remet {invoiceCount(group.due + group.returned + group.duplicates)} dans la liste « À vérifier ».
+          <p className="text-sm leading-6">Ce renvoi place {invoiceCount(group.due + group.returned + group.duplicates)} dans la liste « Factures renvoyées ».
             Le paiement attendra une nouvelle validation de chaque dossier.</p>
           <label className="grid gap-2 text-sm font-medium">Motif du renvoi
             <textarea name="reason" required maxLength={500} rows={4} disabled={running}
