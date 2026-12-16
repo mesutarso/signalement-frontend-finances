@@ -12,10 +12,10 @@ export type ReportFilters = {
   duplicates?: string; photoRequest?: string; sort?: string;
 };
 
-export async function readReports(filters: ReportFilters = {}): Promise<ReportPage> {
+export async function readReports(filters: ReportFilters = {}, size = 20): Promise<ReportPage> {
   const params = new URLSearchParams();
   params.set("page", String(filters.page ?? 0));
-  params.set("size", "20");
+  params.set("size", String(size));
   if (filters.q) params.set("q", filters.q);
   if (filters.state) params.set("state", filters.state);
   if (filters.validation) params.set("validation", filters.validation);

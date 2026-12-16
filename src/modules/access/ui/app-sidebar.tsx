@@ -3,9 +3,10 @@
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
+import { useState } from "react";
 import { cn } from "cn";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { Logout01Icon } from "@hugeicons/core-free-icons";
+import { ArrowDown01Icon, Logout01Icon, Wallet01Icon } from "@hugeicons/core-free-icons";
 import {
   Sidebar,
   SidebarContent,
@@ -21,8 +22,61 @@ import {
 } from "@/components/ui/sidebar";
 import type { Account } from "@/modules/access/model/account";
 import { roleLabel } from "@/modules/access/model/account";
-import { isNavActive, navigationFor } from "@/modules/access/model/navigation";
+import { isNavActive, navigationFor, type NavSection } from "@/modules/access/model/navigation";
 import { signOut } from "@/modules/access/actions/sign-out";
+
+function PaymentMenu({ section, pathname, account }: {
+  section: NavSection;
+  pathname: string;
+  account: Account | null;
+}) {
+  const { isMobile, open, setOpen, setOpenMobile } = useSidebar();
+  const current = section.items.find(item => isNavActive(pathname, item.href, account));
+  const [expanded, setExpanded] = useState(Boolean(current) || pathname === "/");
+  const collapsed = !isMobile && !open;
+  const visible = !collapsed && expanded;
+
+  return (
+    <SidebarMenu>
+      <SidebarMenuItem>
+        <SidebarMenuButton
+          type="button"
+          aria-label="Paiements"
+          aria-controls="menu-paiements"
+          aria-expanded={visible}
+          isActive={Boolean(current) && !visible}
+          tooltip="Paiements"
+          className="group-data-[collapsible=icon]:data-active:w-[52px]! group-data-[collapsible=icon]:data-active:justify-start group-data-[collapsible=icon]:data-active:pl-3!"
+          onClick={() => {
+            if (collapsed) setOpen(true);
+            setExpanded(!visible);
+          }}
+        >
+          <HugeiconsIcon icon={Wallet01Icon} strokeWidth={1.75} />
+          <span className="flex flex-1 items-center justify-between">
+            {section.label}
+            <HugeiconsIcon icon={ArrowDown01Icon} className={cn("transition-transform", visible && "rotate-180")} />
+          </span>
+        </SidebarMenuButton>
+        <ul id="menu-paiements" hidden={!visible} className="my-1 mr-3 ml-[17px] space-y-0.5 border-l border-white/25 pl-2">
+          {section.items.map(item => (
+            <li key={item.href}>
+              <Link
+                href={item.href}
+                aria-current={current === item ? "page" : undefined}
+                onClick={() => setOpenMobile(false)}
+                className="flex min-h-9 items-center gap-2 rounded-md px-2.5 py-1.5 text-[13px] leading-tight text-white/85 transition-colors hover:bg-sidebar-accent hover:text-white focus-visible:outline-white aria-[current=page]:bg-white aria-[current=page]:font-bold aria-[current=page]:text-primary"
+              >
+                <HugeiconsIcon icon={item.icon} strokeWidth={1.75} className="size-4 shrink-0" />
+                {item.label}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </SidebarMenuItem>
+    </SidebarMenu>
+  );
+}
 
 export function AppSidebar({ account }: { account: Account | null }) {
   const pathname = usePathname();
@@ -58,33 +112,39 @@ export function AppSidebar({ account }: { account: Account | null }) {
       <SidebarContent className="gap-0 pb-3 group-data-[collapsible=icon]:overflow-y-auto">
         {sections.map((section) => (
           <SidebarGroup key={section.id} className="nav-section p-0 pl-3">
-            {section.label ? <SidebarGroupLabel>{section.label}</SidebarGroupLabel> : null}
-            <SidebarGroupContent>
-              <SidebarMenu className="gap-0.5">
-                {section.items.map((item) => {
-                  const active = isNavActive(pathname, item.href, account);
-                  return (
-                    <SidebarMenuItem key={item.href}>
-                      <SidebarMenuButton
-                        aria-label={item.label}
-                        aria-current={active ? "page" : undefined}
-                        isActive={active}
-                        tooltip={item.label}
-                        onClick={() => setOpenMobile(false)}
-                        className={cn(
-                          "group-data-[collapsible=icon]:data-active:w-[52px]! group-data-[collapsible=icon]:data-active:justify-start group-data-[collapsible=icon]:data-active:pl-3!",
-                          item.href === "/imports" && "h-auto min-h-10 [&>span:last-child]:whitespace-normal!"
-                        )}
-                        render={<Link href={item.href} />}
-                      >
-                        <HugeiconsIcon icon={item.icon} strokeWidth={1.75} />
-                        <span>{item.label}</span>
-                      </SidebarMenuButton>
-                    </SidebarMenuItem>
-                  );
-                })}
-              </SidebarMenu>
-            </SidebarGroupContent>
+            {section.id === "paiements" ? (
+              <PaymentMenu key={pathname} section={section} pathname={pathname} account={account} />
+            ) : (
+              <>
+                {section.label ? <SidebarGroupLabel>{section.label}</SidebarGroupLabel> : null}
+                <SidebarGroupContent>
+                  <SidebarMenu className="gap-0.5">
+                    {section.items.map((item) => {
+                      const active = isNavActive(pathname, item.href, account);
+                      return (
+                        <SidebarMenuItem key={item.href}>
+                          <SidebarMenuButton
+                            aria-label={item.label}
+                            aria-current={active ? "page" : undefined}
+                            isActive={active}
+                            tooltip={item.label}
+                            onClick={() => setOpenMobile(false)}
+                            className={cn(
+                              "group-data-[collapsible=icon]:data-active:w-[52px]! group-data-[collapsible=icon]:data-active:justify-start group-data-[collapsible=icon]:data-active:pl-3!",
+                              item.href === "/imports" && "h-auto min-h-10 [&>span:last-child]:whitespace-normal!"
+                            )}
+                            render={<Link href={item.href} />}
+                          >
+                            <HugeiconsIcon icon={item.icon} strokeWidth={1.75} />
+                            <span>{item.label}</span>
+                          </SidebarMenuButton>
+                        </SidebarMenuItem>
+                      );
+                    })}
+                  </SidebarMenu>
+                </SidebarGroupContent>
+              </>
+            )}
           </SidebarGroup>
         ))}
       </SidebarContent>
