@@ -16,14 +16,16 @@ import {
 } from "@/modules/report/model/assessment";
 import { francs, rewardStatusLabel } from "@/modules/report/model/reward";
 
-export function AssessmentPanel({ view, canReview, canDecide, canModifyDecision, openDuplicates }: {
+export function AssessmentPanel({ view, canReview, canDecide, canModifyDecision, openDuplicates, returnPage }: {
   view: AssessmentView;
   canReview: boolean;
   canDecide: boolean;
   canModifyDecision: boolean;
   openDuplicates?: ReactNode;
+  returnPage?: number;
 }) {
   const current = view.assessment;
+  const validateLabel = returnPage === undefined ? "Valider" : "Revalider";
   const calculation = view.precalculation;
   const decided = current.state === "validated" || current.state === "rejected";
   const fiscalReviewRequired = requiresFiscalReview(view);
@@ -36,14 +38,14 @@ export function AssessmentPanel({ view, canReview, canDecide, canModifyDecision,
     <div className="grid gap-3" key={`decision-${current.revision}`}>
       <div className="flex flex-wrap gap-2">
         {!canValidate ? (
-          <Button disabled aria-describedby="validation-prerequisite">Valider</Button>
+          <Button disabled aria-describedby="validation-prerequisite">{validateLabel}</Button>
         ) : (
-          <ActionDialog label="Valider" title="Valider le signalement" variant="default">
-            <DecisionForm assessment={current} decision="validate" />
+          <ActionDialog label={validateLabel} title={returnPage === undefined ? "Valider le signalement" : "Revalider la facture"} variant="default">
+            <DecisionForm assessment={current} decision="validate" returnPage={returnPage} />
           </ActionDialog>
         )}
-        <ActionDialog label="Rejeter" title="Rejeter le signalement" variant="outline">
-          <DecisionForm assessment={current} decision="reject" />
+        <ActionDialog label="Rejeter" title="Rejeter le signalement" variant={returnPage === undefined ? "outline" : "destructive"}>
+          <DecisionForm assessment={current} decision="reject" returnPage={returnPage} />
         </ActionDialog>
       </div>
       {!canValidate ? <p id="validation-prerequisite" className="text-sm text-muted-foreground">{validationPrerequisite}</p> : null}
@@ -132,7 +134,7 @@ function FiscalStatusForm({ assessment: a }: { assessment: Assessment }) {
   </form>;
 }
 
-function DecisionForm({ assessment, decision }: { assessment: Assessment; decision: "validate" | "reject" }) {
+function DecisionForm({ assessment, decision, returnPage }: { assessment: Assessment; decision: "validate" | "reject"; returnPage?: number }) {
   const [message, action, pending] = useActionState(decideAssessment, null);
   const [code, setCode] = useState("");
   const validate = decision === "validate";
@@ -142,6 +144,7 @@ function DecisionForm({ assessment, decision }: { assessment: Assessment; decisi
     <input type="hidden" name="reportId" value={assessment.reportId} />
     <input type="hidden" name="revision" value={assessment.revision} />
     <input type="hidden" name="decision" value={decision} />
+    {returnPage !== undefined && <input type="hidden" name="returnPage" value={returnPage} />}
     <FieldGroup>
       <Field>
         <FieldLabel htmlFor={`assessment-${decision}`}>{validate ? "Catégorie de validation" : "Motif du rejet"}</FieldLabel>

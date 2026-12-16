@@ -3,6 +3,7 @@
 import { can } from "@/modules/access/model/account";
 
 import { revalidatePath } from "next/cache";
+import { redirect, RedirectType } from "next/navigation";
 import { writeJson } from "@/lib/api";
 import { readCurrentAccount } from "@/modules/access/queries/read-current-account";
 
@@ -32,6 +33,7 @@ export async function reviewFiscalStatus(_current: string | null, data: FormData
 }
 
 function refreshAssessment(id: string): void {
+  revalidatePath("/");
   revalidatePath("/signalements");
   revalidatePath("/dossiers-valides");
   revalidatePath(`/signalements/${id}`);
@@ -41,6 +43,8 @@ function refreshAssessment(id: string): void {
   revalidatePath("/contribuables");
   revalidatePath("/recompenses");
   revalidatePath("/paiements");
+  revalidatePath("/paiements/renvois");
+  revalidatePath("/paiements/bilan");
   revalidatePath("/indicateurs");
 }
 
@@ -58,5 +62,9 @@ export async function decideAssessment(_current: string | null, data: FormData):
     .catch(() => ({ ok: false as const, message: "L’enregistrement n’a pas pu être confirmé. Actualisez le dossier avant de réessayer." }));
   if (!result.ok) return result.message;
   refreshAssessment(id);
+  const page = data.get("returnPage");
+  if (typeof page === "string" && /^\d{1,10}$/.test(page)) {
+    redirect(`/paiements/renvois?page=${page}&result=${decision}`, RedirectType.replace);
+  }
   return null;
 }

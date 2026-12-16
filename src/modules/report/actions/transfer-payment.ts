@@ -51,10 +51,14 @@ export async function processRewards(input: RewardAction) {
     refreshPaymentViews();
     revalidatePath("/declarants");
     revalidatePath("/paiements/bilan");
-    if (!paying) revalidatePath("/signalements");
+    if (!paying) {
+      revalidatePath("/signalements");
+      revalidatePath("/dossiers-valides");
+      revalidatePath("/paiements/renvois");
+    }
     return { ok: true, message: paying
       ? `${input.environment === "sandbox" ? "Test" : "Versement"} enregistré en file d’envoi · ${result.body?.reference ?? ""}`
-      : "Les dossiers ont été renvoyés dans la liste « À vérifier »." };
+      : "Les dossiers ont été renvoyés pour vérification dans « Factures renvoyées »." };
   } catch {
     return { ok: false, message: paying
       ? "Envoi à confirmer. Vérifiez le journal des transactions avant toute nouvelle tentative."

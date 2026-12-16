@@ -20,6 +20,7 @@ export function ReportScreen({
   canReview,
   canDecide,
   canModifyDecision,
+  returnPage,
   assignees,
   assessment,
   followUp,
@@ -33,6 +34,7 @@ export function ReportScreen({
   canReview: boolean;
   canDecide: boolean;
   canModifyDecision: boolean;
+  returnPage?: number;
   assignees: Assignee[];
   assessment: AssessmentView | null;
   followUp?: ReactNode;
@@ -113,6 +115,7 @@ export function ReportScreen({
             canReview={canReview}
             canDecide={canDecide}
             canModifyDecision={canModifyDecision}
+            returnPage={returnPage}
             openDuplicates={hasOpenDuplicate ? duplicates : null}
           />
         </>
