@@ -10,6 +10,7 @@ import { ReportPicker } from "@/modules/report/ui/report-picker";
 import { ReportDetails } from "@/modules/report/ui/report-details";
 import { ReportSheet } from "@/modules/report/ui/report-sheet";
 import { Page, PageHeader, PageSection, PageSkeleton } from "@/components/page";
+import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Figure, Figures } from "@/components/figures";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -25,6 +26,7 @@ type Situation = {
   validatedCount: number;
   validatedRewardAmount: number;
   paidAmount: number;
+  outstandingAmount: number;
   ceiling: number;
   remainder: number;
   tickets: number;
@@ -50,6 +52,15 @@ const STATUS: Record<string, string> = {
   duplicate: "Doublon",
 };
 
+const DECLARANT_SORTS = {
+  reports: "Nombre de signalements",
+  rewards: "Récompenses validées",
+  paid: "Déjà payé",
+  outstanding: "Reste à payer",
+} as const;
+
+type DeclarantSort = keyof typeof DECLARANT_SORTS;
+
 export default function DeclarantsPage({ searchParams }: PageProps<"/declarants">) {
   return <Suspense fallback={<PageSkeleton />}><Declarants searchParams={searchParams} /></Suspense>;
 }
@@ -66,11 +77,13 @@ async function Declarants({ searchParams }: Pick<PageProps<"/declarants">, "sear
   const selectedReport = typeof params.signalement === "string" ? params.signalement.trim() : "";
   const reference = selectedReport ? `id:${selectedReport}` : typeof params.reference === "string" ? params.reference.trim() : "";
   const page = pageIndex(params.page);
+  const sort: DeclarantSort = typeof params.sort === "string" && Object.hasOwn(DECLARANT_SORTS, params.sort)
+    ? params.sort as DeclarantSort : "reports";
   const canReadOverview = account.role === "ADMINISTRATOR";
   const canVerify = can(account, "beneficiary.verify");
   const encodedReference = encodeURIComponent(reference);
   const [overview, situation, beneficiary] = await Promise.all([
-    !reference && canReadOverview ? readJson<ListPage<DeclarantOverview>>(`/api/declarants/overview?page=${page}`).catch(() => null) : null,
+    !reference && canReadOverview ? readJson<ListPage<DeclarantOverview>>(`/api/declarants/overview?page=${page}&sort=${sort}`).catch(() => null) : null,
     reference ? readOutcome<Situation>(`/api/declarants?reference=${encodedReference}&page=${page}`) : null,
     reference && can(account, "reward.read")
       ? readOutcome<{ verified: boolean; accounts: number; reservedAmount: number; remainder: number }>(`/api/beneficiaries?reference=${encodedReference}`).catch(() => null)
@@ -101,7 +114,7 @@ async function Declarants({ searchParams }: Pick<PageProps<"/declarants">, "sear
           <ReportPicker name="signalement" idAsValue />
         </FilterBar>
       </div> : null}
-      {!reference && canReadOverview ? <DeclarantTable overview={overview} /> : null}
+      {!reference && canReadOverview ? <DeclarantTable overview={overview} sort={sort} /> : null}
       {!situation ? null : !situation.ok ? <Alert variant="destructive"><AlertTitle>{situation.message}</AlertTitle></Alert> : (
         <>
           {person ? (
@@ -118,11 +131,12 @@ async function Declarants({ searchParams }: Pick<PageProps<"/declarants">, "sear
             <Figures>
               <Figure label="Récompenses des dossiers validés (FC)" value={situation.body.validatedRewardAmount.toLocaleString("fr-FR")}
                 note={`${situation.body.validatedCount.toLocaleString("fr-FR")} dossier${situation.body.validatedCount > 1 ? "s validés" : " validé"}`} />
-              <Figure label="Récompenses enregistrées (FC)" value={situation.body.rewardAmount.toLocaleString("fr-FR")} />
-              <Figure label="Payé (FC)" value={situation.body.paidAmount.toLocaleString("fr-FR")} />
-              <Figure label="Solde (FC)" value={situation.body.remainder.toLocaleString("fr-FR")} note={`Plafond de ${situation.body.ceiling.toLocaleString("fr-FR")} FC`} />
+              <Figure label="Déjà payé (FC)" value={situation.body.paidAmount.toLocaleString("fr-FR")} />
+              <Figure label="Reste à payer (FC)" value={situation.body.outstandingAmount.toLocaleString("fr-FR")} />
+              <Figure label="Disponible sous plafond (FC)" value={situation.body.remainder.toLocaleString("fr-FR")}
+                note={`Plafond de ${situation.body.ceiling.toLocaleString("fr-FR")} FC`} />
             </Figures>
-            <p className="text-sm leading-6 text-muted-foreground">{situation.body.tickets} ticket{situation.body.tickets > 1 ? "s" : ""} · {situation.body.lots} lot{situation.body.lots > 1 ? "s" : ""} · {situation.body.rewardApproved ? "Récompense approuvée" : "Aucune récompense approuvée"} · {situation.body.rewardPaid ? "Récompense payée" : "Aucune récompense payée"}</p>
+            <p className="text-sm leading-6 text-muted-foreground">{situation.body.rewardAmount.toLocaleString("fr-FR")} FC de récompenses enregistrées · {situation.body.tickets} ticket{situation.body.tickets > 1 ? "s" : ""} · {situation.body.lots} lot{situation.body.lots > 1 ? "s" : ""} · {situation.body.rewardApproved ? "Récompense approuvée" : "Aucune récompense approuvée"} · {situation.body.rewardPaid ? "Récompense payée" : "Aucune récompense payée"}</p>
           </PageSection>
           <PageSection title="Signalements">
             <Figures>
@@ -171,16 +185,25 @@ async function Declarants({ searchParams }: Pick<PageProps<"/declarants">, "sear
 }
 
 
-function DeclarantTable({ overview }: { overview: ListPage<DeclarantOverview> | null }) {
+function DeclarantTable({ overview, sort }: { overview: ListPage<DeclarantOverview> | null; sort: DeclarantSort }) {
   if (!overview) return <Alert variant="destructive"><AlertTitle>Les compteurs des déclarants sont indisponibles.</AlertTitle></Alert>;
   if (!overview.items.length) return <LedgerEmpty>Aucun déclarant sur cette page.</LedgerEmpty>;
 
   return (
     <div className="grid gap-4">
+      <nav aria-label="Trier les déclarants du plus grand au plus petit" className="flex flex-wrap gap-2">
+        {Object.entries(DECLARANT_SORTS).map(([key, label]) => (
+          <Button key={key} size="sm" variant={sort === key ? "default" : "outline"} nativeButton={false}
+            render={<Link href={key === "reports" ? "/declarants" : `/declarants?sort=${key}`}
+              aria-current={sort === key ? "page" : undefined} />}>{label}</Button>
+        ))}
+      </nav>
       <Table aria-label="Signalements par déclarant">
         <TableHeader><TableRow>
           <TableHead>Déclarant</TableHead><TableHead>Total</TableHead><TableHead>Validés</TableHead>
-          <TableHead className="text-right">Récompenses des dossiers validés (FC)</TableHead>
+          <TableHead className="text-right" aria-sort={sort === "rewards" ? "descending" : undefined}>Récompenses validées (FC)</TableHead>
+          <TableHead className="text-right" aria-sort={sort === "paid" ? "descending" : undefined}>Déjà payé (FC)</TableHead>
+          <TableHead className="text-right" aria-sort={sort === "outstanding" ? "descending" : undefined}>Reste à payer (FC)</TableHead>
           <TableHead>Rejetés</TableHead><TableHead>Doublons</TableHead><TableHead>En cours</TableHead>
         </TableRow></TableHeader>
         <TableBody>{overview.items.map(item => (
@@ -193,7 +216,9 @@ function DeclarantTable({ overview }: { overview: ListPage<DeclarantOverview> | 
             </TableCell>
             <TableCell className="tabular-nums">{item.total}</TableCell>
             <TableCell className="tabular-nums">{item.validated}</TableCell>
-            <TableCell className="text-right font-medium tabular-nums">{item.validatedRewardAmount.toLocaleString("fr-FR")}</TableCell>
+            <TableCell className="text-right tabular-nums">{item.validatedRewardAmount.toLocaleString("fr-FR")}</TableCell>
+            <TableCell className="text-right font-medium tabular-nums">{item.paidAmount.toLocaleString("fr-FR")}</TableCell>
+            <TableCell className="text-right font-medium tabular-nums">{item.outstandingAmount.toLocaleString("fr-FR")}</TableCell>
             <TableCell className="tabular-nums">{item.rejected}</TableCell>
             <TableCell className="tabular-nums">{item.duplicates}</TableCell>
             <TableCell className="tabular-nums">{item.pending}</TableCell>
