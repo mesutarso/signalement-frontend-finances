@@ -18,11 +18,13 @@ import { sandboxTransferOperator, TRANSFER_OPERATORS, type TransferEnvironment }
 
 const blockers: Record<string, string> = {
   phone: "Numéro à vérifier",
-  identity: "Identité à vérifier",
   duplicate: "Doublon à vérifier",
   suspended: "Paiements suspendus",
   pending: "Versement à confirmer",
 };
+
+const payButton = "bg-success text-white hover:bg-[#115534]";
+const returnButton = "border-warning/25 bg-warning-soft text-warning hover:bg-[#fbe3a2]";
 
 type Target = { group: DeclarantReward; action: "pay" | "return" };
 type Props = {
@@ -31,7 +33,6 @@ type Props = {
   configured: boolean;
   canPay: boolean;
   canReturn: boolean;
-  canVerify: boolean;
   context: string;
 };
 
@@ -60,7 +61,7 @@ export function PendingRewardsRefresh({ active }: { active: boolean }) {
   return null;
 }
 
-export function RewardsTable({ groups, environment, configured, canPay, canReturn, canVerify, context }: Props) {
+export function RewardsTable({ groups, environment, configured, canPay, canReturn, context }: Props) {
   const [target, setTarget] = useState<Target | null>(null);
   const [quantity, setQuantity] = useState("");
   const [message, setMessage] = useState("");
@@ -128,17 +129,13 @@ export function RewardsTable({ groups, environment, configured, canPay, canRetur
       <TableBody className="max-md:block">
         {groups.map(item => {
           const outsideTest = canPay && sandbox && item.due > 0 && item.phone && !sandboxTransferOperator(item.phone);
-          const blocker = item.blocker ? blockers[item.blocker] : outsideTest ? "Numéro hors test" : null;
+          const blocker = item.blocker ? blockers[item.blocker] ?? "Paiement indisponible" : outsideTest ? "Numéro hors test" : null;
           const toReturn = item.due + item.returned + item.duplicates;
           return <TableRow key={item.reportId} className="max-md:grid max-md:grid-cols-2 max-md:gap-3 max-md:p-4 max-md:[&>td]:border-0! max-md:[&>td]:p-0">
             <TableCell className="max-md:col-span-2">
               <p className="font-medium whitespace-normal wrap-anywhere">{name(item)}</p>
               {item.name && <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">{item.phone ?? "Numéro indisponible"}</p>}
-              {blocker && <div className="mt-1">
-                {item.blocker === "identity" && canVerify
-                  ? <Link href={`/declarants?signalement=${item.reportId}`} className="text-xs text-primary underline underline-offset-2">{blocker}</Link>
-                  : <Badge variant="warning">{blocker}</Badge>}
-              </div>}
+              {blocker && <div className="mt-1"><Badge variant="warning">{blocker}</Badge></div>}
             </TableCell>
             <TableCell className="text-right tabular-nums max-md:text-left">
               <span className="block text-xs text-muted-foreground md:hidden">Validées non payées</span>
@@ -158,12 +155,12 @@ export function RewardsTable({ groups, environment, configured, canPay, canRetur
             </TableCell>
             <TableCell className="max-md:col-span-2">
               <div className="flex flex-wrap items-center justify-end gap-2 max-md:justify-start">
-                <Button variant="ghost" size="sm" nativeButton={false}
+                <Button variant="secondary" className="border-primary/20" size="sm" nativeButton={false}
                   render={<Link href={`${context}&examiner=${item.reportId}`} />}>Examiner</Button>
-                {canReturn && toReturn > 0 && <Dialog.Trigger render={<Button size="sm" variant="outline" />}
+                {canReturn && toReturn > 0 && <Dialog.Trigger render={<Button size="sm" className={returnButton} />}
                   onClick={() => open(item, "return")}>Renvoyer</Dialog.Trigger>}
                 {canPay && item.due > 0 && <Dialog.Trigger disabled={!configured || !!blocker}
-                  render={<Button size="sm" />} onClick={() => open(item, "pay")}>Payer</Dialog.Trigger>}
+                  render={<Button size="sm" className={payButton} />} onClick={() => open(item, "pay")}>Payer</Dialog.Trigger>}
               </div>
             </TableCell>
           </TableRow>;
@@ -213,7 +210,8 @@ export function RewardsTable({ groups, environment, configured, canPay, canRetur
         {error && <Alert variant="destructive"><AlertTitle>{error}</AlertTitle></Alert>}
         <div className="flex flex-wrap justify-end gap-2">
           <Dialog.Close disabled={running} render={<Button type="button" variant="outline" />}>Annuler</Dialog.Close>
-          <Button type="submit" disabled={running || (paying && (!validCount || tooLarge))}>{running ? "Enregistrement…" : !paying ? "Confirmer le renvoi"
+          <Button type="submit" className={paying ? payButton : returnButton}
+            disabled={running || (paying && (!validCount || tooLarge))}>{running ? "Enregistrement…" : !paying ? "Confirmer le renvoi"
             : sandbox ? "Lancer le test" : validCount ? `Payer ${francs(total)}` : "Payer"}</Button>
         </div>
       </form>

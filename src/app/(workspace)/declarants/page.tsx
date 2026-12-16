@@ -174,9 +174,15 @@ async function Declarants({ searchParams }: Pick<PageProps<"/declarants">, "sear
             </ReportSheet>
           ) : null}
           {beneficiary?.ok ? (
-            <PageSection title="Identité et plafond du bénéficiaire">
-              {beneficiary.body.verified ? <p className="text-sm">Identité vérifiée · {beneficiary.body.accounts} compte(s) rattaché(s) · {beneficiary.body.reservedAmount.toLocaleString("fr-FR")} FC réservés ou payés · {beneficiary.body.remainder.toLocaleString("fr-FR")} FC disponibles.</p>
-                : <><p className="text-sm">Une vérification de l’identité est requise avant le premier versement.</p>{canVerify ? <BeneficiaryForm reference={reference} /> : null}</>}
+            <PageSection title="Plafond de paiement">
+              <p className="text-sm">
+                {beneficiary.body.accounts > 1 && `Plafond partagé entre ${beneficiary.body.accounts} comptes · `}
+                {beneficiary.body.reservedAmount.toLocaleString("fr-FR")} FC réservés ou payés · {beneficiary.body.remainder.toLocaleString("fr-FR")} FC disponibles.
+              </p>
+              {!beneficiary.body.verified && canVerify && <details className="text-sm">
+                <summary className="mb-3 cursor-pointer font-medium text-primary">Rattacher ce compte à un dossier bénéficiaire</summary>
+                <BeneficiaryForm reference={reference} />
+              </details>}
             </PageSection>
           ) : null}
         </>
