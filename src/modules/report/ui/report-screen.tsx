@@ -12,7 +12,7 @@ import { ReportWorkspace } from "@/modules/report/ui/report-photos";
 export function ReportScreen({
   report,
   canAnalyze,
-  canRecoverPhotos,
+  photoRecovery,
   reviewBar,
   canReview,
   canDecide,
@@ -25,7 +25,7 @@ export function ReportScreen({
 }: {
   report: ReportDetail;
   canAnalyze: boolean;
-  canRecoverPhotos: boolean;
+  photoRecovery: import("@/modules/report/model/report").PhotoRecoveryMode;
   reviewBar: ReactNode;
   canReview: boolean;
   canDecide: boolean;
@@ -147,7 +147,9 @@ export function ReportScreen({
         reviewAction={reviewAction}
         reportId={report.id}
         photos={report.photos}
-        canRecoverPhotos={canRecoverPhotos}
+        photoRecovery={photoRecovery}
+        photoRecoveryIssue={report.photoRecoveryIssue}
+        returned={returnPage !== undefined}
         photoRequests={report.photoRequests}
         canRequest={canReview}
         analysisPhotoId={analysisPhotoId}

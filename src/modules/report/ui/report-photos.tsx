@@ -12,7 +12,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { Button } from "@/components/ui/button";
 import { Empty, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { PageHeader } from "@/components/page";
-import type { PhotoRequest, ReportPhoto } from "@/modules/report/model/report";
+import { photoIssueLabel, type PhotoRecoveryMode, type PhotoRequest, type ReportPhoto } from "@/modules/report/model/report";
 import { PhotoReading } from "@/modules/report/ui/photo-reading";
 import { PhotoRequestPanel } from "@/modules/report/ui/photo-request-panel";
 
@@ -26,7 +26,9 @@ export function ReportWorkspace({
   photos,
   photoRequests,
   canRequest,
-  canRecoverPhotos,
+  photoRecovery,
+  photoRecoveryIssue,
+  returned,
   analysisPhotoId,
   analysisPending,
   information,
@@ -41,7 +43,9 @@ export function ReportWorkspace({
   photos: ReportPhoto[];
   photoRequests: PhotoRequest[];
   canRequest: boolean;
-  canRecoverPhotos: boolean;
+  photoRecovery: PhotoRecoveryMode;
+  photoRecoveryIssue: string | null;
+  returned: boolean;
   analysisPhotoId?: string | null;
   analysisPending: boolean;
   information: ReactNode;
@@ -82,12 +86,13 @@ export function ReportWorkspace({
             ) : null}
           </div>
           {photo ? (
-            <ReportPhotos reportId={reportId} photos={photos} photo={photo} selected={selected}
+            <ReportPhotos key={`${reportId}-${photoRecovery ?? "view"}`} reportId={reportId} photos={photos} photo={photo} selected={selected}
               onSelect={(index) => setSelectedId(photos[index]?.id ?? null)} />
           ) : (
-            <Empty className="min-h-44 bg-muted"><EmptyHeader><EmptyTitle>Aucune pièce jointe</EmptyTitle></EmptyHeader></Empty>
+            <Empty className="min-h-44 bg-muted"><EmptyHeader><EmptyTitle>Aucune photo disponible</EmptyTitle></EmptyHeader></Empty>
           )}
-          <PhotoRecovery key={reportId} reportId={reportId} enabled={canRecoverPhotos} partial={!!photo} />
+          <PhotoRecovery key={reportId} reportId={reportId} mode={photoRecovery}
+            issue={photoRecoveryIssue} returned={returned} partial={!!photo} />
         </section>
         <Tabs.Root value={activeTab} onValueChange={setActiveTab} className="min-w-0 rounded-lg border bg-card">
           <Tabs.List aria-label="Informations du dossier" className="flex min-w-0 overflow-x-auto border-b px-2">
@@ -116,19 +121,23 @@ export function ReportWorkspace({
   );
 }
 
-function PhotoRecovery({ reportId, enabled, partial }: { reportId: string; enabled: boolean; partial: boolean }) {
-  const [message, action, pending] = useActionState(recoverPhotos.bind(null, reportId), null);
-  if (!enabled && !message && !pending) return null;
+function PhotoRecovery({ reportId, mode, issue, returned, partial }: {
+  reportId: string; mode: PhotoRecoveryMode; issue: string | null; returned: boolean; partial: boolean;
+}) {
+  const [message, action, pending] = useActionState(recoverPhotos.bind(null, reportId, mode === "claim", returned), null);
+  const explanation = photoIssueLabel(issue);
+  if (!mode && !message && !pending && !explanation) return null;
   return (
-    <form action={action} className="grid justify-items-start gap-2">
-      {enabled ? (
-        <Button type="submit" variant="outline" size="sm" disabled={pending}>
-          {pending ? <><Spinner />Récupération en cours…</> : "Relancer la récupération des photos"}
+    <form action={action} className="grid justify-items-start gap-2" aria-busy={pending}>
+      <p role="status" className="text-sm text-muted-foreground empty:hidden">
+        {pending ? null : message ?? explanation ?? (partial ? "Certaines photos sont manquantes." : null)}
+      </p>
+      {mode ? (
+        <Button type="submit" className="h-auto max-w-full whitespace-normal py-2" disabled={pending}>
+          {pending ? <><Spinner />Récupération en cours…</> : mode === "claim" ? "Traiter et récupérer les photos" : "Réessayer la récupération des photos"}
         </Button>
       ) : null}
-      <p role="status" className="text-sm text-muted-foreground empty:hidden">
-        {pending ? null : message ?? (partial ? "Certaines photos sont manquantes." : null)}
-      </p>
+      {mode === "claim" && !pending && <p className="text-xs text-muted-foreground">Cette action vous réserve le dossier pendant le traitement.</p>}
     </form>
   );
 }
@@ -154,7 +163,10 @@ function ReportPhotos({ reportId, photos, photo, selected, onSelect }: {
       <Dialog.Root>
         <div className="relative flex h-64 items-center justify-center overflow-hidden rounded-md border bg-muted sm:h-96 xl:h-[28rem]">
           {!isImage ? <Button variant="outline" nativeButton={false} render={<a href={src} target="_blank" rel="noreferrer" />}>Ouvrir la pièce jointe</Button> : failed === photo.id
-            ? <p role="status" className="px-6 text-sm text-muted-foreground">Cette pièce ne peut pas être affichée.</p>
+            ? <div className="grid justify-items-center gap-3 px-4 text-center">
+                <p role="status" className="text-sm text-muted-foreground">Cette pièce ne peut pas être affichée.</p>
+                <Button type="button" size="sm" variant="outline" onClick={() => setFailed(null)}>Réessayer l’affichage</Button>
+              </div>
             : <Image key={photo.id} src={src} alt={`Pièce jointe ${selected + 1}`} fill unoptimized sizes="(max-width: 1024px) 100vw, 50vw" onError={() => setFailed(photo.id)} className="object-contain p-4" />}
           {isImage && failed !== photo.id ? <Dialog.Trigger render={<Button variant="outline" size="sm" className="absolute top-3 right-3 bg-card" />}>
             <HugeiconsIcon icon={MaximizeScreenIcon} strokeWidth={1.75} data-icon="inline-start" />
