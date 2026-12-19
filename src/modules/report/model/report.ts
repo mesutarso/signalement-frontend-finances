@@ -93,6 +93,19 @@ export type PhotoRequest = {
   messageId: string | null; messageStatus: string | null; messageBody: string | null;
 };
 
+export type PhotoRecoveryMode = "claim" | "retry" | null;
+
+export function photoIssueLabel(issue?: string | null): string | null {
+  switch (issue) {
+    case "empty": return "FACNO ne signale aucune photo pour ce dossier.";
+    case "oversized": return "Une photo dépasse la limite de 5 Mio.";
+    case "heif": return "Une photo HEIC ou HEIF n’a pas pu être convertie.";
+    case "invalid": return "Le fichier reçu ne contient pas d’image lisible dans un format pris en charge.";
+    case "unavailable": return "FACNO signale une photo, mais sa récupération a échoué.";
+    default: return null;
+  }
+}
+
 export type ReportDetail = ReportSummary & {
   referenceCode?: string;
   historicalDecision?: string | null;
@@ -103,6 +116,7 @@ export type ReportDetail = ReportSummary & {
   reporterPhone: string | null;
   reporterUserId: string | null;
   needsPhotoRecovery: boolean;
+  photoRecoveryIssue: string | null;
   photos: ReportPhoto[];
   photoRequests: PhotoRequest[];
   duplicates: DuplicateAlert[];

@@ -44,6 +44,10 @@ export async function ReportDetails({
   const session = sessions.get(id);
   const available = validationState !== "doubt" || session?.mine === true;
   const canAnalyze = available && can(account, "report.analyze");
+  const canClaimForPhotos = !session && reviewer && report.validationState === "doubt"
+    && assessment?.assessment.jobState === "done";
+  const canRetry = canAnalyze && (report.validationState === "doubt"
+    || (can(account, "import.run") && ["validated", "rejected", "legacy"].includes(report.validationState)));
   const canReview = reviewer && available && (account.role !== "AGENT" || validationState === "doubt");
   const canDecide = canReview && validationState === "doubt";
   const canModifyDecision = returnPage === undefined && isAdmin && canReview && ["validated", "rejected"].includes(validationState);
@@ -64,8 +68,9 @@ export async function ReportDetails({
   return <ReportScreen
     report={report}
     canAnalyze={canAnalyze}
-    canRecoverPhotos={report.needsPhotoRecovery && canAnalyze && (report.validationState === "doubt"
-      || (can(account, "import.run") && ["validated", "rejected", "legacy"].includes(report.validationState)))}
+    photoRecovery={report.needsPhotoRecovery && can(account, "report.analyze")
+      ? canClaimForPhotos ? "claim" : canRetry ? "retry" : null
+      : null}
     reviewBar={reviewer && validationState === "doubt" && assessment?.assessment.jobState === "done"
       ? <ReviewBar id={id} session={session} admin={isAdmin} returned={returnPage !== undefined} />
       : reviewer && decided && !inPanel ? <div className="flex justify-end"><StartReview returned={returnPage !== undefined} /></div> : null}
