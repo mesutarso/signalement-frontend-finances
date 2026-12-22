@@ -27,8 +27,9 @@ export function ReportUpdates() {
         if (!response.ok || controller.signal.aborted) return;
         const update = await response.json() as { revision: string };
         if (!controller.signal.aborted && typeof update.revision === "string" && update.revision !== revision.current) {
+          const changed = revision.current !== null;
           revision.current = update.revision;
-          router.refresh();
+          if (changed) router.refresh();
         }
       } catch {
         // A temporary outage is retried at the next check.

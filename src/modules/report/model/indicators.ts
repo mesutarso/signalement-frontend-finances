@@ -22,3 +22,6 @@ export type Indicators = {
   month: Figures;
   asOf: string;
 };
+
+type ActivityFigures = Pick<Figures, "from" | "to" | "received" | "treated" | "findings" | "transmissions" | "responses" | "paidAmount">;
+export type DashboardActivity = { week: ActivityFigures; month: ActivityFigures };

@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { ArrowRight02Icon } from "@hugeicons/core-free-icons";
-import type { Indicators } from "@/modules/report/model/indicators";
+import type { DashboardActivity } from "@/modules/report/model/indicators";
 import { calendarLabel } from "@/modules/report/model/report";
 import { francs } from "@/modules/report/model/reward";
 
@@ -17,7 +17,7 @@ const metrics = [
   ["responses", "Réponses reçues"],
 ] as const;
 
-export function Activity({ week, month }: Pick<Indicators, "week" | "month">) {
+export function Activity({ week, month }: DashboardActivity) {
   const [period, setPeriod] = useState<"week" | "month">("week");
   const figures = period === "week" ? week : month;
   const largest = Math.max(1, ...metrics.map(([key]) => figures[key]));

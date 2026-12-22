@@ -32,8 +32,79 @@ function periodLabel(figures: Figures): string {
   return `Du ${calendarLabel(figures.from)} au ${calendarLabel(figures.to)}`;
 }
 
-function reportSentence(title: string, figures: Figures): string {
-  return `${title}, ${periodLabel(figures).toLowerCase()} : ${amount(figures.received)} signalements reçus, ${amount(figures.treated)} traités, ${amount(figures.findings)} constats, ${amount(figures.transmissions)} dossiers transmis, ${amount(figures.responses)} réponses, ${amount(figures.rewards)} récompenses, ${amount(figures.payments)} paiements pour ${amount(figures.paidAmount)} FC, ${amount(figures.draws)} tirages, ${amount(figures.alerts)} alertes.`;
+type Archive = { id: string; kind: string; from: string; to: string; figures: Figures; generatedAt: string };
+
+const weekLabel = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+const monthLabel = new Intl.DateTimeFormat("fr-FR", { month: "long", year: "numeric", timeZone: "UTC" });
+const archiveDate = new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Kinshasa" });
+
+function ArchiveRow({ report }: { report: Archive }) {
+  const f = report.figures;
+  const monthly = report.kind === "monthly";
+  const from = new Date(report.from);
+  const label = monthly ? monthLabel.format(from) : weekLabel.formatRange(from, new Date(report.to));
+  const details = [
+    ["Dossiers transmis", f.transmissions], ["Réponses", f.responses], ["Récompenses", f.rewards],
+    ["Paiements", f.payments], ["Tirages", f.draws], ["Alertes", f.alerts],
+  ] as const;
+  return (
+    <details className="group">
+      <summary className="grid cursor-pointer list-none grid-cols-[repeat(6,minmax(0,1fr))_1rem] items-center gap-x-1 gap-y-2 md:gap-x-3 px-3 py-3 text-sm hover:bg-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring md:grid-cols-[minmax(13rem,2fr)_repeat(3,1fr)_1.4fr_auto] [&::-webkit-details-marker]:hidden">
+        <span className="col-span-3 grid min-w-0 md:col-auto">
+          <span className="text-xs text-muted-foreground">{monthly ? "Note mensuelle" : "Semaine"}</span>
+          <span className="font-medium first-letter:uppercase">{label}</span>
+        </span>
+        {([["Reçus", f.received], ["Traités", f.treated], ["Constats", f.findings]] as const).map(([title, value]) => (
+          <span key={title} className="col-span-2 row-start-2 text-left tabular-nums md:col-auto md:row-auto md:text-right">
+            <span className="block text-xs text-muted-foreground md:sr-only">{title}</span>{amount(value)}
+          </span>
+        ))}
+        <span className="col-span-3 col-start-4 row-start-1 text-right font-medium tabular-nums md:col-auto md:row-auto">
+          <span className="sr-only">Montant payé </span>{amount(f.paidAmount)} FC
+        </span>
+        <svg aria-hidden="true" className="col-start-7 row-start-1 size-4 text-muted-foreground group-open:rotate-180 md:col-auto md:row-auto" viewBox="0 0 16 16" fill="none">
+          <path d="m3 6 5 5 5-5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </summary>
+      <div className="grid gap-3 bg-muted/50 px-3 py-4">
+        <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+          {details.map(([title, value]) => (
+            <div key={title}>
+              <dt className="text-xs text-muted-foreground">{title}</dt>
+              <dd className="font-medium tabular-nums">{amount(value)}</dd>
+            </div>
+          ))}
+        </dl>
+        <p className="text-xs text-muted-foreground">Archivé le <time dateTime={report.generatedAt}>{archiveDate.format(new Date(report.generatedAt))}</time> · Kinshasa</p>
+      </div>
+    </details>
+  );
+}
+
+async function Archives() {
+  const reports = await readJson<Archive[]>("/api/campaign-reports").catch(() => null);
+  if (!reports) return <p className="text-sm text-destructive">Archives indisponibles.</p>;
+  if (!reports.length) return <p className="text-sm text-muted-foreground">Aucun rapport archivé.</p>;
+  return (
+    <div className="grid min-w-0 gap-2">
+      <div className="divide-y overflow-hidden rounded-xl border bg-card">
+        <div aria-hidden="true" className="hidden grid-cols-[minmax(13rem,2fr)_repeat(3,1fr)_1.4fr_auto] gap-x-3 bg-muted/50 px-3 py-2 text-right text-xs font-medium text-muted-foreground md:grid">
+          <span className="text-left">Période</span><span>Reçus</span><span>Traités</span><span>Constats</span><span>Montant payé</span><span className="w-4" />
+        </div>
+        {reports.slice(0, 3).map(report => <ArchiveRow key={report.id} report={report} />)}
+        {reports.length > 3 && (
+          <details className="group/older divide-y">
+            <summary className="cursor-pointer px-3 py-3 text-sm font-medium text-primary hover:bg-accent">
+              <span className="group-open/older:hidden">Voir les archives précédentes ({reports.length - 3})</span>
+              <span className="hidden group-open/older:inline">Masquer les archives précédentes</span>
+            </summary>
+            {reports.slice(3).map(report => <ArchiveRow key={report.id} report={report} />)}
+          </details>
+        )}
+      </div>
+      <p className="text-xs text-muted-foreground">Les dossiers traités peuvent avoir été reçus avant la période.</p>
+    </div>
+  );
 }
 
 async function Indicators({ searchParams }: Pick<PageProps<"/indicateurs">, "searchParams">) {
@@ -56,10 +127,10 @@ async function Indicators({ searchParams }: Pick<PageProps<"/indicateurs">, "sea
   if (finding) {
     query.set("finding", finding);
   }
-  const [indicators, budget, reports] = await Promise.all([
+  const showBudget = can(account, "setting.read");
+  const [indicators, budget] = await Promise.all([
     readJson<IndicatorsData>(`/api/indicators?${query}`).catch(() => null),
-    readJson<{amount: number | null; approvedAmount: number; paidAmount: number}>("/api/campaign-budget"),
-    readJson<{id: string; kind: string; from: string; to: string; figures: Figures; generatedAt: string}[]>("/api/campaign-reports"),
+    showBudget ? readJson<{ amount: number | null; approvedAmount: number; paidAmount: number }>("/api/campaign-budget").catch(() => null) : null,
   ]);
   const rows: [string, (figures: Figures) => string][] = [
     ["Signalements reçus", (figures) => amount(figures.received)],
@@ -84,12 +155,18 @@ async function Indicators({ searchParams }: Pick<PageProps<"/indicateurs">, "sea
         title="Indicateurs"
         actions={can(account, "reporting.write") ? <ActionDialog label="Archiver un rapport" title="Rapport de la dernière période close"><CaptureReportForm /></ActionDialog> : undefined}
       />
-      <PageSection title="Budget prévisionnel des récompenses">
-        {budget.amount === null ? <p className="text-sm">Budget non renseigné.</p> : <p className="text-sm">Budget : {amount(budget.amount)} FC · Récompenses approuvées : {amount(budget.approvedAmount)} FC · Montant payé : {amount(budget.paidAmount)} FC ({(100 * budget.paidAmount / budget.amount).toLocaleString("fr-FR", { maximumFractionDigits: 2 })} % du budget).</p>}
-      </PageSection>
-      <PageSection title="Rapports archivés">
-        {reports.length === 0 ? <p className="text-sm text-muted-foreground">Aucun rapport archivé.</p> : reports.map(report => <p key={report.id} className="text-sm">{reportSentence(report.kind === "weekly" ? "Rapport hebdomadaire" : "Note mensuelle", report.figures)} Archivé le {reportedAtLabel(report.generatedAt)}.</p>)}
-      </PageSection>
+      {showBudget && (
+        <PageSection title="Budget prévisionnel des récompenses">
+          {budget ? (
+            <FigureGrid columns={3}>
+              <Figure compact label="Budget" value={budget.amount === null ? "Non renseigné" : amount(budget.amount) + " FC"} />
+              <Figure compact label="Récompenses approuvées" value={amount(budget.approvedAmount) + " FC"} />
+              <Figure compact label="Montant payé" value={amount(budget.paidAmount) + " FC"}
+                note={budget.amount ? (100 * budget.paidAmount / budget.amount).toLocaleString("fr-FR", { maximumFractionDigits: 2 }) + " % du budget" : undefined} />
+            </FigureGrid>
+          ) : <p className="text-sm text-destructive">Budget indisponible.</p>}
+        </PageSection>
+      )}
       <FilterBar
         key={JSON.stringify([finding, from, to])}
         action="/indicateurs"
@@ -144,6 +221,9 @@ async function Indicators({ searchParams }: Pick<PageProps<"/indicateurs">, "sea
 
         </>
       )}
+      <PageSection title="Rapports archivés">
+        <Suspense fallback={<p className="text-sm text-muted-foreground">Chargement des archives…</p>}><Archives /></Suspense>
+      </PageSection>
     </Page>
   );
 }
