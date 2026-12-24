@@ -1,5 +1,10 @@
 import { readJson } from "@/lib/api";
-import type { ReviewSession } from "@/modules/report/model/review-queue";
+import type { ReviewActivity, ReviewPeriod, ReviewSession } from "@/modules/report/model/review-queue";
+
+export function reviewActivity(monitor: boolean, period: ReviewPeriod) {
+  const path = monitor ? "/api/review-queue/activity" : "/api/review-queue/me/activity";
+  return readJson<ReviewActivity[]>(`${path}?period=${period}`).catch(() => null);
+}
 
 export async function reviewSessions(ids: string[]) {
   if (!ids.length) return new Map<string, ReviewSession>();

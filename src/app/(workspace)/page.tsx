@@ -22,6 +22,7 @@ import { Activity } from "@/modules/report/ui/dashboard/activity";
 import { PaymentSummary, RecentStatements } from "@/modules/report/ui/dashboard/payments";
 import type { PaymentOverview } from "@/modules/report/ui/payment-overview";
 import { ValidationTag } from "@/modules/report/ui/report-marks";
+import { ReviewToday } from "@/modules/report/ui/review-today";
 
 type RecentReport = Pick<ReportSummary, "id" | "identifier" | "reportedAt" | "title" | "state" | "validationState"> & {
   sellerName: string | null;
@@ -70,6 +71,7 @@ async function Dashboard() {
           <ReportMetrics summary={summary} />
         </Suspense>
       )}
+      {can(account, "report.monitor") && <ReviewToday monitor />}
       {(payments || indicators) && (
         <div className={cn("grid min-w-0 gap-5", payments && (indicators || !reports) && "@min-[49rem]:grid-cols-[1.1fr_1fr]")}>
           {payments && <Suspense fallback={<PanelSkeleton />}><Payments rewards={rewards} /></Suspense>}
@@ -79,7 +81,7 @@ async function Dashboard() {
       )}
       {summary && (
         <Suspense fallback={<PanelSkeleton />}>
-          <RecentReports summary={summary} monitor={can(account, "report.monitor")} />
+          <RecentReports summary={summary} />
         </Suspense>
       )}
       {admin && <Suspense fallback={<Skeleton className="h-5 w-44" />}><AccountCount /></Suspense>}
@@ -156,7 +158,7 @@ async function ReportMetrics({ summary }: { summary: SummaryRequest }) {
   );
 }
 
-async function RecentReports({ summary, monitor }: { summary: SummaryRequest; monitor: boolean }) {
+async function RecentReports({ summary }: { summary: SummaryRequest }) {
   const items = (await summary)?.reports;
   if (!items) return null;
   return (
@@ -164,7 +166,6 @@ async function RecentReports({ summary, monitor }: { summary: SummaryRequest; mo
       <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 @xl:px-6">
         <h2 id="dashboard-recent" className="text-xl font-medium">Derniers signalements</h2>
         <div className="flex items-center gap-5 text-sm font-medium text-primary">
-          {monitor && <Link href="/signalements/activite" className="hover:underline">Activité des agents</Link>}
           <Link href="/signalements" className="inline-flex items-center gap-1.5 hover:underline">Voir tout <HugeiconsIcon icon={ArrowRight02Icon} className="size-4" /></Link>
         </div>
       </div>

@@ -50,6 +50,11 @@ const HOME: NavSection = {
   items: [{ href: "/", label: "Tableau de bord", icon: DashboardSquare01Icon, keywords: "accueil" }],
 };
 
+const REVIEW_ACTIVITY: NavItem = {
+  href: "/signalements/activite", label: "Activité des agents", icon: ChartBarLineIcon,
+  permission: "report.review", keywords: "indicateurs dossiers traités en cours historique",
+};
+
 const PAYMENT_RETURNS: NavItem = {
   href: "/paiements/renvois", label: "Factures renvoyées", icon: RepeatIcon,
   permission: "report.review", additionalPermission: "report.read", keywords: "réexaminer revalider renvoi à vérifier",
@@ -77,6 +82,7 @@ const SECTIONS: NavSection[] = [
     label: "Instruction",
     items: [
       { href: "/signalements", label: "Signalements", icon: InboxIcon, permission: "report.read", keywords: "file de travail factures" },
+      REVIEW_ACTIVITY,
       { href: "/dossiers-valides", label: "Dossiers validés", icon: FolderOpenIcon, permission: "report.read", keywords: "signalements acceptés" },
       { href: "/imports", label: "Mise à jour des données via l’API FACNO", icon: FileImportIcon, permission: "import.read", keywords: "suivi récupération" },
       { href: "/dossiers", label: "Établissements", icon: Building03Icon, permission: "dossier.read", keywords: "entreprises vendeurs constats numéro d'impôt" },
@@ -123,6 +129,7 @@ const WORKSPACE_MENU: NavSection = {
   label: null,
   items: [
     REPORTS,
+    REVIEW_ACTIVITY,
     DOSSIERS,
     { href: "/rapports", label: "Rapports", icon: LegalDocument01Icon, permission: "report.export", keywords: "signalements export CSV services opérationnels" },
     { href: "/declarants", label: "Déclarants", icon: UserMultipleIcon, permission: "declarant.read" },
@@ -168,7 +175,7 @@ export function navigationFor(account: Account | null): NavSection[] {
     return [];
   }
   const sections = account.role === "ADMINISTRATOR" ? [HOME, WORKSPACE_MENU, PAYMENTS, ADMIN_MENU]
-    : account.role === "AGENT" ? [{ ...WORKSPACE_MENU, items: [REPORTS, DOSSIERS] }, { ...PAYMENTS, items: [PAYMENT_RETURNS] }]
+    : account.role === "AGENT" ? [{ ...WORKSPACE_MENU, items: [REPORTS, REVIEW_ACTIVITY, DOSSIERS] }, { ...PAYMENTS, items: [PAYMENT_RETURNS] }]
     : SECTIONS;
   return sections.map((section) => ({
     ...section,
@@ -177,7 +184,7 @@ export function navigationFor(account: Account | null): NavSection[] {
       if (item.additionalPermission && !can(account, item.additionalPermission)) return false;
       return !item.permission || can(account, item.permission)
         || (item.alternatePermission && can(account, item.alternatePermission));
-    }),
+    }).map(item => item === REVIEW_ACTIVITY && !can(account, "report.monitor") ? { ...item, label: "Mon activité" } : item),
   })).filter((section) => section.items.length > 0);
 }
 
@@ -186,6 +193,7 @@ export function canReadReports(account: Account | null): boolean {
 }
 
 function matchesRoute(pathname: string, href: string): boolean {
+  if (pathname === REVIEW_ACTIVITY.href) return href === pathname;
   return pathname === href || (href !== "/" && href !== "/paiements" && pathname.startsWith(`${href}/`));
 }
 
@@ -213,6 +221,6 @@ export function breadcrumbFor(pathname: string, account: Account | null): Breadc
     section: match.section?.label ?? null,
     page: match.item.label,
     href: match.item.href,
-    detail: pathname === "/signalements/activite" ? "Activité des agents" : nested ? DETAIL_LABELS[match.item.href] ?? null : null,
+    detail: nested ? DETAIL_LABELS[match.item.href] ?? null : null,
   };
 }

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { StartReview } from "@/modules/report/ui/review-queue";
+import { ReviewToday } from "@/modules/report/ui/review-today";
 import { reviewSessions } from "@/modules/report/queries/review-queue";
 import { Suspense } from "react";
 import { Page, PageHeader } from "@/components/page";
@@ -32,6 +33,7 @@ export function ReportList({
         </> : undefined} />
       {result === "validated" || result === "rejected" ? <Alert><AlertTitle>{result === "validated" ? "Signalement validé. Récompense attribuée." : "Signalement écarté."}</AlertTitle></Alert> : null}
       {result === "analyzing" ? <Alert><AlertTitle>Analyse de la pièce demandée.</AlertTitle></Alert> : null}
+      {reviewer && !monitor && <ReviewToday monitor={false} />}
       <QueueFilters filters={filters} validatedOnly={validatedOnly} />
       <Suspense key={workParams(filters).toString()} fallback={<ReportsTableSkeleton validatedOnly={validatedOnly} />}>
         <ReportResults reviewer={reviewer} page={page} filters={filters} validatedOnly={validatedOnly} />
